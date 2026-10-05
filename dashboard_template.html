@@ -659,6 +659,8 @@ function renderTicker(s){
 }
 
 // ---- expected move -------------------------------------------------------
+// This block is shared with the Streamlit viewer: dashboard.html is the one
+// source, and make_viewer_template.py regenerates the viewer's copy on commit.
 // The straddle price IS the expected move in the sense traders use the phrase:
 // it equals the MEAN ABSOLUTE move, so roughly 57% of outcomes land inside it,
 // not 68%. The 1-sigma band is the straddle divided by sqrt(2/pi) -- a quarter
