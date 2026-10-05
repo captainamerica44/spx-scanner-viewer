@@ -62,6 +62,10 @@
   .side.MID,.side.UNKNOWN{color:var(--dim)}
   .muted{color:var(--dim)} .empty{color:var(--dim);padding:12px 8px}
   svg{display:block;width:100%;height:auto}
+  .emtoggles{display:flex;gap:16px;flex-wrap:wrap;margin:-4px 0 10px;font-size:11px;color:var(--dim)}
+  .emtoggles label{display:flex;align-items:center;gap:5px;cursor:pointer}
+  .emtoggles input{accent-color:#a371f7;margin:0}
+  #embody td.em-h{color:#e6edf3;font-weight:600}
 
   /* signal banner */
   .signal{display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:10px;
@@ -206,8 +210,25 @@
 
   <div class="panel">
     <h3>Live price &mdash; <span id="pxbars" class="muted"></span> &middot; walls/flip &middot; signal fires &middot; large prints &middot; 15m opening range</h3>
+    <div class="emtoggles" id="emtoggles">
+      <label><input type="checkbox" id="emShowD" checked> daily expected move</label>
+      <label><input type="checkbox" id="emShowWM"> weekly / monthly (rescales the chart)</label>
+      <label><input type="checkbox" id="emShowSigma"> 1&sigma; instead of the straddle</label>
+    </div>
     <svg id="pxchart" viewBox="0 0 1000 320" preserveAspectRatio="none"></svg>
     <div id="pxlegend" class="muted" style="font-size:11px;margin-top:8px"></div>
+  </div>
+
+  <div class="panel" id="empanel" style="display:none">
+    <h3>Expected move &mdash; ATM straddle <span id="emspot" class="muted"></span></h3>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Horizon</th><th>Expiry</th><th class="num">DTE</th>
+        <th class="num">Straddle</th><th class="num">%</th>
+        <th>Range &mdash; straddle (~57%)</th><th>Range &mdash; 1&sigma; (~68%)</th>
+        <th class="num">ATM IV</th></tr></thead>
+      <tbody id="embody"></tbody>
+    </table></div>
+    <div id="emnote" class="muted" style="font-size:11px;margin-top:10px"></div>
   </div>
 
   <div class="panel" id="gaugepanel" style="display:none">
@@ -269,6 +290,20 @@
     <div class="tablewrap"><table>
       <thead><tr><th>Time</th><th>Kind</th><th>Subject</th></tr></thead>
       <tbody id="alertlog"><tr><td colspan="3" class="empty">no alerts sent yet today</td></tr></tbody>
+    </table></div>
+  </div>
+
+  <div class="panel" id="sigdaypanel">
+    <h3>Signal log &mdash; today (<span id="sigdaycount">0</span>)
+      <span id="sigdaysplit" class="muted" style="font-size:12px;font-weight:normal"></span></h3>
+    <div class="muted" style="font-size:12px;margin:-4px 0 10px">
+      every fire and flip this ticker logged today, oldest first &mdash; the
+      running record to review the session against the chart. Also written to
+      <span class="mono">&lt;sym&gt;_signal_log.csv</span>.</div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Time</th><th>Dir</th><th>Event</th><th>Kind</th><th>Strength</th>
+        <th class="num">Agree</th><th class="num">Spot</th><th class="num">Move since</th></tr></thead>
+      <tbody id="sigday"><tr><td colspan="8" class="empty">no signal fires yet today</td></tr></tbody>
     </table></div>
   </div>
   </div><!-- /deepview -->
@@ -605,7 +640,10 @@ function renderTicker(s){
       + '<br><span class="muted">' + (s.ts||'') + '</span>';
   }
 
-  drawStrip(s); drawChart(g); drawPriceChart(s);
+  window.__curTicker = s;          // so the EM toggles can redraw without a poll
+  drawSignalDay(s);
+  drawStrip(s); drawChart(g); drawExpectedMove(s); drawPriceChart(s);
+  fitFrame();
   // "Large prints" is the whole day's genuinely-large activity (day_large_prints,
   // filtered to this ticker's display_print_min_usd), NOT s.recent_events --
   // that's a 40-deep catch-all of every logged print of any size, so a busy
@@ -618,6 +656,65 @@ function renderTicker(s){
 
   const myAlerts = ((s.__top || {}).alert_history || []).filter(r => r.symbol === s.symbol);
   drawAlertLog(myAlerts, 'alertlog', 'alertcount', false);
+}
+
+// ---- expected move -------------------------------------------------------
+// The straddle price IS the expected move in the sense traders use the phrase:
+// it equals the MEAN ABSOLUTE move, so roughly 57% of outcomes land inside it,
+// not 68%. The 1-sigma band is the straddle divided by sqrt(2/pi) -- a quarter
+// wider. Both are shown, labelled, because calling the straddle a 68% band is
+// the usual way this number gets misread.
+// The name comes from the payload, not from this table: an underlying whose
+// nearest expiry is 3 days out has no daily straddle, and the server renames
+// that row "Nearest (3d)" rather than letting it pose as a one-day move.
+const EM_H = [['daily','Daily','#a371f7'], ['weekly','Weekly','#58a6ff'],
+              ['monthly','Monthly','#d29922']];
+const emOn = id => { const e = $(id); return e ? e.checked : false; };
+
+function drawExpectedMove(s){
+  const em = s.expected_move || {};
+  const body = $('embody'), panel = $('empanel');
+  const rows = EM_H.filter(([k]) => em[k]);
+  if (!rows.length){ panel.style.display = 'none'; return; }
+  panel.style.display = '';
+  $('emspot').textContent = 'anchored at spot ' + (em.spot != null ? em.spot : '--');
+  body.innerHTML = rows.map(([k, label, col]) => {
+    const h = em[k];
+    const age = h.cache_age_sec != null && h.cache_age_sec > 60
+      ? ' <span class="muted">(' + Math.round(h.cache_age_sec/60) + 'm old)</span>' : '';
+    const name = h.label || label;
+    const warn = h.exact === false
+      ? ' <span class="muted" title="no expiry at this horizon — this is the nearest one">&#9888;</span>' : '';
+    return '<tr>'
+      + '<td class="em-h" style="color:' + col + '">' + name + warn + age + '</td>'
+      + '<td>' + h.expiration + '</td>'
+      + '<td class="num">' + h.dte + '</td>'
+      + '<td class="num">&plusmn;' + h.em.toFixed(2) + '</td>'
+      + '<td class="num">' + h.em_pct.toFixed(2) + '%</td>'
+      + '<td>' + h.lo.toFixed(0) + ' &ndash; ' + h.hi.toFixed(0) + '</td>'
+      + '<td>' + h.sigma1_lo.toFixed(0) + ' &ndash; ' + h.sigma1_hi.toFixed(0) + '</td>'
+      + '<td class="num">' + (h.iv_pct != null ? h.iv_pct.toFixed(1) + '%' : '--') + '</td>'
+      + '</tr>';
+  }).join('');
+
+  const d = em.daily, op = d && d.open;
+  const bits = [];
+  if (op){
+    bits.push('Opening daily band <b>' + op.lo.toFixed(0) + ' &ndash; ' + op.hi.toFixed(0)
+      + '</b> (&plusmn;' + op.em.toFixed(0) + ' from the open at ' + op.anchor.toFixed(0)
+      + '). That one does not decay, so it is the band to judge the day&rsquo;s actual high and low against.');
+    if (op.gap != null)
+      bits.push('Overnight gap <b>' + (op.gap >= 0 ? '+' : '') + op.gap.toFixed(0)
+        + '</b> from the prior close ' + op.prev_close.toFixed(0)
+        + ' — shown beside the band, not inside it: the straddle is first quoted at 08:30, '
+        + 'after the gap has happened, so it never priced it.');
+  }
+  if (d) bits.push('The live band shrinks through the session as the straddle loses time value: '
+    + 'it prices the move still to come, not the whole day.');
+  if (em.monthly && em.monthly.iv_pct != null && s.vix != null)
+    bits.push('Monthly ATM IV ' + em.monthly.iv_pct.toFixed(1) + '% vs VIX ' + s.vix
+      + ' — ATM sits below VIX normally, because VIX prices the whole strip including put skew.');
+  $('emnote').innerHTML = bits.join('<br>');
 }
 
 function drawPriceChart(s){
@@ -653,9 +750,45 @@ function drawPriceChart(s){
   const fires = (s.signal_history || []).filter(f => (f.ts || '').slice(0, 10) === today);
   const prints = s.day_large_prints || [];
 
+  // Expected-move bands. `useSigma` swaps the straddle for the 1-sigma band;
+  // the two differ by 1.2533 and the label says which is on screen.
+  //
+  // The daily band is in the y-domain because it is roughly session-scale. The
+  // weekly and monthly ones are an order of magnitude wider -- a monthly SPX
+  // band is ~180 points against a 40-point session range -- so including them
+  // would squash the candles into a flat line. They are off by default, and
+  // the toggle that shows them says it rescales the chart.
+  const emAll = s.expected_move || {};
+  const useSigma = emOn('emShowSigma');
+  const emVal = h => useSigma ? h.sigma1 : h.em;
+  const emBands = [];
+  if (emOn('emShowD') && emAll.daily){
+    const d = emAll.daily;
+    // "EM-D" only if a one-day straddle actually exists for this underlying
+    const dTag = d.exact === false ? 'EM ' + d.dte + 'd' : 'EM-D';
+    // the opening band first: anchored at the prior close and NOT decaying,
+    // so it is the one the day's high and low can fairly be measured against
+    if (d.open){
+      const v = useSigma ? d.open.em / 0.79788 : d.open.em;
+      emBands.push({lo: d.open.anchor - v, hi: d.open.anchor + v, col: '#a371f7',
+                    label: dTag + ' open', fill: 0.055, dash: '6 4', w: 1.2});
+    }
+    emBands.push({lo: d.spot - emVal(d), hi: d.spot + emVal(d), col: '#8957e5',
+                  label: dTag + ' live', fill: 0, dash: '2 4', w: 1});
+  }
+  if (emOn('emShowWM')){
+    [['weekly', '#58a6ff', 'EM-W'], ['monthly', '#d29922', 'EM-M']]
+      .forEach(([k, col, label]) => {
+        const h = emAll[k];
+        if (h) emBands.push({lo: h.spot - emVal(h), hi: h.spot + emVal(h),
+                             col, label, fill: 0.03, dash: '7 5', w: 1});
+      });
+  }
+
   // y-domain: candle range padded, widened to include walls/flip so nothing clips
   let lo = Math.min(...candles.map(c => c.l)), hi = Math.max(...candles.map(c => c.h));
   [g.call_wall, g.put_wall, g.zero_gamma].forEach(v => { if (v){ lo = Math.min(lo, v); hi = Math.max(hi, v); } });
+  emBands.forEach(b => { lo = Math.min(lo, b.lo); hi = Math.max(hi, b.hi); });
   const padV = (hi - lo) * 0.08 || 1;
   lo -= padV; hi += padV;
   const yOf = v => padT + innerH * (1 - (v - lo) / (hi - lo));
@@ -702,6 +835,39 @@ function drawPriceChart(s){
   [orHi, orLo].forEach(v => svg.appendChild(el('line', {x1: padL, y1: yOf(v), x2: W - padR, y2: yOf(v), stroke: '#58a6ff', 'stroke-width': 1, 'stroke-dasharray': '3 3'})));
   const orLbl = el('text', {x: padL + 4, y: yOf(orHi) - 3, fill: '#58a6ff', 'font-size': 10}); orLbl.textContent = 'OR ' + OR_MIN + 'm';
   svg.appendChild(orLbl);
+
+  // expected-move bands, drawn before the walls and candles so they sit behind.
+  //
+  // Each edge gets its own label. The open and live daily bands can sit a
+  // point or two apart, which put their labels on top of each other and made
+  // both unreadable, so labels claim a y-slot and anything colliding is nudged
+  // clear of it.
+  const usedY = [];
+  const placeY = y => {
+    let v = y;
+    for (let guard = 0; guard < 12; guard++){
+      if (!usedY.some(u => Math.abs(u - v) < 11)) break;
+      v += 11;
+    }
+    usedY.push(v);
+    return v;
+  };
+  emBands.forEach(b => {
+    const yHi = yOf(b.hi), yLo = yOf(b.lo);
+    if (b.fill)
+      svg.appendChild(el('rect', {x: padL, y: yHi, width: innerW,
+                                  height: Math.max(1, yLo - yHi),
+                                  fill: b.col, opacity: b.fill}));
+    [[b.hi, yHi, -3], [b.lo, yLo, 10]].forEach(([v, y, dy]) => {
+      svg.appendChild(el('line', {x1: padL, y1: y, x2: W - padR, y2: y,
+                                  stroke: b.col, 'stroke-width': b.w,
+                                  'stroke-dasharray': b.dash, opacity: 0.9}));
+      const t = el('text', {x: padL + 4, y: placeY(y + dy), fill: b.col,
+                            'font-size': 10});
+      t.textContent = b.label + ' ' + v.toFixed(0);
+      svg.appendChild(t);
+    });
+  });
 
   // walls + zero-gamma flip (current-cycle levels, flat across the session)
   const lvl = (v, col, label) => {
@@ -799,8 +965,25 @@ function drawPriceChart(s){
     }
   });
 
+  // Has the day actually used up its expected move? Measured against the
+  // OPENING band (prior close +/- the straddle at the open), because the live
+  // band decays and would flag a break that only happened because theta ran
+  // out rather than because price went anywhere.
+  let emTxt = '';
+  const dOpen = (emAll.daily || {}).open;
+  if (dOpen){
+    const dayHi = Math.max(...candles.map(c => c.h)), dayLo = Math.min(...candles.map(c => c.l));
+    const upUsed = 100 * (dayHi - dOpen.anchor) / dOpen.em;
+    const dnUsed = 100 * (dOpen.anchor - dayLo) / dOpen.em;
+    const broke = dayHi > dOpen.hi || dayLo < dOpen.lo;
+    emTxt = ' &middot; <span style="color:#a371f7">daily EM used: '
+      + Math.max(0, upUsed).toFixed(0) + '% up / ' + Math.max(0, dnUsed).toFixed(0) + '% down'
+      + (broke ? ' &mdash; <b>band broken</b>' : '') + '</span>';
+  }
   legend.innerHTML = fires.length + ' signal fires &middot; ' + shown.length + ' of ' + prints.length + ' prints shown as diamonds (&gt;= $' + (displayMin/1e6).toFixed(1) + 'M) &middot; '
-    + 'candles can lag live spot by up to one bar interval (Robinhood returns completed bars only)';
+    + 'candles can lag live spot by up to one bar interval (Robinhood returns completed bars only)'
+    + emTxt
+    + (emBands.length ? ' &middot; bands are the ' + (useSigma ? '1&sigma; (~68%)' : 'ATM straddle (~57%)') + ' range' : '');
 }
 
 function drawLean(L){
@@ -895,6 +1078,75 @@ function drawSignalLog(hist){
       + `<span class="meta">${h.kind||''} · ${h.strength||''}${ag}${sp}${fl}</span></div>`;
   }).join('');
 }
+
+// Day log of signal fires, at the bottom of each ticker's page. Oldest first,
+// because this is read as a record of how the session unfolded rather than as
+// a "what just happened" feed -- the gauge panel above already does that.
+//
+// "Move since" is the underlying's change from the fire's own spot to now, in
+// the direction the signal called: positive means the call has been right so
+// far. It is a running read on an open call, NOT a settled outcome -- the
+// scored version with fixed horizons lives in <sym>_signal_outcomes.csv.
+function drawSignalDay(s){
+  const hist = s.signal_history || [];
+  const body = $('sigday');
+  const spot = s.spot != null ? +s.spot : null;
+  $('sigdaycount').textContent = hist.length;
+  const up = hist.filter(h => h.dir === 'up').length;
+  const dn = hist.filter(h => h.dir === 'down').length;
+  const flips = hist.filter(h => h.event === 'flipped').length;
+  $('sigdaysplit').textContent = hist.length
+    ? `· ${up} up / ${dn} down` + (flips ? ` · ${flips} flip${flips > 1 ? 's' : ''}` : '')
+    : '';
+  if (!hist.length){
+    body.innerHTML = '<tr><td colspan="8" class="empty">no signal fires yet today</td></tr>';
+    return;
+  }
+  body.innerHTML = hist.map(h => {
+    const t = (h.ts || '').slice(11, 19);
+    const isUp = h.dir === 'up';
+    const col = isUp ? '#3fb950' : '#f85149';
+    const arrow = isUp ? '▲' : h.dir === 'down' ? '▼' : '–';
+    const ag = h.agree != null && h.agree !== '' ? Math.round(+h.agree * 6) + '/6' : '--';
+    const sp = h.spot != null && h.spot !== '' ? (+h.spot).toFixed(2) : '--';
+    let move = '--', mcol = '#8b949e';
+    if (spot != null && h.spot != null && h.spot !== ''){
+      const m = (spot - +h.spot) * (isUp ? 1 : -1);
+      move = (m >= 0 ? '+' : '') + m.toFixed(2);
+      mcol = m > 0 ? '#3fb950' : m < 0 ? '#f85149' : '#8b949e';
+    }
+    const ev = h.event === 'flipped'
+      ? '<span style="color:#d29922">flipped</span>' : (h.event || 'fired');
+    return `<tr><td>${t}</td>`
+      + `<td style="color:${col};font-weight:700">${arrow} ${h.dir || ''}</td>`
+      + `<td>${ev}</td><td>${h.kind || ''}</td><td>${h.strength || ''}</td>`
+      + `<td class="num">${ag}</td><td class="num">${sp}</td>`
+      + `<td class="num" style="color:${mcol}">${move}</td></tr>`;
+  }).join('');
+}
+
+function fitFrame(){
+  try{
+    const fr = window.frameElement;
+    if(!fr) return;                                   // local dashboard: no frame
+    // Measure the CONTENT, not the document: documentElement.scrollHeight can
+    // never report less than the frame's own height, so using it made the
+    // frame a ratchet that only grew -- switching from a ticker back to the
+    // grid left a screenful of dead space to scroll through.
+    const content = document.querySelector('.wrap') || document.body;
+    const h = Math.ceil(content.getBoundingClientRect().height) + 24;
+    if(h && Math.abs(parseInt(fr.style.height || 0, 10) - h) > 8){
+      fr.style.height = h + 'px';
+      fr.setAttribute('height', h);
+    }
+  }catch(e){ /* cross-origin: leave the frame alone */ }
+}
+try{
+  if(window.frameElement && window.ResizeObserver){
+    // content changes height when you open a ticker or the tables grow
+    new ResizeObserver(fitFrame).observe(document.documentElement);
+  }
+}catch(e){ /* observer unavailable -- render() still calls fitFrame */ }
 
 function drawStrip(s){
   const g = s.gex||{}, sp = s.spy||{};
@@ -1042,6 +1294,22 @@ try{
 // Two scrollers can be in play: this document (inner) and, when the page is
 // embedded, Streamlit's own main container (outer). Both are saved. On the
 // local dashboard the outer lookup just throws and is ignored.
+// Expected-move toggles. Choice is kept in localStorage so it survives the
+// poll, a reload and (on the Streamlit viewer) the iframe being rebuilt; the
+// redraw is local, so flipping a box does not wait for the next /state poll.
+['emShowD', 'emShowWM', 'emShowSigma'].forEach(id => {
+  const box = $(id);
+  if (!box) return;
+  try{
+    const saved = localStorage.getItem('em.' + id);
+    if (saved !== null) box.checked = saved === '1';
+  }catch(e){ /* private mode / blocked storage: keep the markup default */ }
+  box.addEventListener('change', () => {
+    try{ localStorage.setItem('em.' + id, box.checked ? '1' : '0'); }catch(e){}
+    if (window.__curTicker) drawPriceChart(window.__curTicker);
+  });
+});
+
 const SCROLL_KEY = 'dashScroll';
 let _scrollRestored = false;   // restore has been STARTED for this document
 let _restoreDone = false;      // ...and finished; saving stays frozen until it is
@@ -1116,7 +1384,7 @@ setInterval(()=>{
   }catch(e){ /* never let the watcher kill the page */ }
 }, 400);
 
-// --- viewer entry point ---------------------------------------------------
+
 // This page is rendered ONCE by streamlit_app.py and never rebuilt. Its feed
 // fragment reruns every 15s and calls this with the new state, so the numbers
 // change without the document (or your scroll position, or the ticker you
