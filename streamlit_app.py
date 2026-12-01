@@ -53,6 +53,7 @@ straight against the synced folder.
 """
 
 import json
+import time
 import os
 
 import requests
@@ -77,9 +78,26 @@ def _source() -> str | None:
 def _load(src: str) -> dict:
     """The scanner's state, from Drive over HTTP or from a local path."""
     if src.lower().startswith(("http://", "https://")):
-        resp = requests.get(src, timeout=10)
+        # Google's download endpoints can hand back a cached copy of the file
+        # for a long time after it changed, so a reload kept showing the same
+        # old snapshot (reported 2026-12-01). A throwaway query parameter makes
+        # every poll a distinct URL, and the no-cache headers ask any proxy in
+        # between to revalidate rather than reuse what it has.
+        resp = requests.get(
+            src,
+            params={"_": f"{time.time():.0f}"},
+            headers={"Cache-Control": "no-cache", "Pragma": "no-cache"},
+            timeout=10,
+        )
         resp.raise_for_status()
-        return resp.json()
+        try:
+            return resp.json()
+        except ValueError:
+            # Drive answers some requests with an HTML page (sign-in, quota,
+            # "file not found") instead of the file. Say so plainly rather
+            # than surfacing a bare JSON decode error.
+            raise ValueError("Drive returned a web page, not state.json -- "
+                             "check the file is still shared and the ID is current") from None
     with open(src, encoding="utf-8") as fh:
         return json.load(fh)
 
