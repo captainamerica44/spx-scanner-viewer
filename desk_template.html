@@ -31,7 +31,26 @@ select:hover,button:hover{border-color:#36425a}
 .grid{display:grid;gap:12px;grid-template-columns:repeat(12,1fr)}
 .card{background:#0f1420;border:1px solid #1b2230;border-radius:10px;padding:12px 13px;min-width:0}
 .c4{grid-column:span 4}.c5{grid-column:span 5}.c7{grid-column:span 7}
+.c6{grid-column:span 6}
 .c8{grid-column:span 8}.c12{grid-column:span 12}
+/* Position gauges: where spot sits between two reference levels. The
+   track is a percentage scale, so the same markup serves the walls and
+   both expected-move bands. */
+.bgw{position:relative;height:52px;margin:20px 8px 2px}
+.bgln{position:absolute;left:0;right:0;top:24px;height:3px;border-radius:2px;background:#222b3a}
+.bgmk{position:absolute;top:14px;width:3px;height:23px;border-radius:2px;margin-left:-1.5px}
+.bgml{position:absolute;top:40px;font-size:10.5px;font-family:ui-monospace,SFMono-Regular,monospace;transform:translateX(-50%);white-space:nowrap}
+.bgdot{position:absolute;top:19px;width:13px;height:13px;border-radius:50%;background:#fff;margin-left:-6.5px;box-shadow:0 0 0 3px rgba(255,255,255,.13),0 0 11px 3px rgba(255,255,255,.38)}
+.bgsp{position:absolute;top:-1px;font-size:11.5px;font-weight:700;color:#e8edf5;font-family:ui-monospace,SFMono-Regular,monospace;transform:translateX(-50%);white-space:nowrap}
+.bgpill{position:absolute;top:-19px;font-size:9px;padding:2px 7px;border-radius:9px;white-space:nowrap;transform:translateX(-50%)}
+.bgrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 2px;border-top:1px solid #1b2230;font-size:12px}
+.bgnm{display:flex;align-items:center;gap:8px;color:#9aa5b5;min-width:0}
+.bgbar{width:3px;height:13px;border-radius:2px;flex:0 0 3px}
+.bgvl{font-family:ui-monospace,SFMono-Regular,monospace;font-weight:700;color:#e8edf5;white-space:nowrap}
+.bgtag{font-size:9.5px;color:#8a94a4;font-weight:400;margin-left:7px}
+.bghd{font-size:10.5px;color:#8a94a4;margin:11px 2px 0;letter-spacing:.04em}
+.xlab{font-size:9.5px;color:#5b6676;letter-spacing:.05em;text-transform:uppercase;margin-right:3px}
+.xb[disabled]{opacity:.38;cursor:not-allowed}
 .tmv{font:700 30px ui-sans-serif;margin:2px 0 2px}
 .tmrow{display:flex;justify-content:space-between;gap:10px;padding:7px 0;
  border-top:1px solid #161c27;font-size:11.5px}
@@ -450,11 +469,25 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
       <h2>Price, levels &amp; gamma by strike <span class="sub" id="chartsub"></span></h2>
       <div class="gcapline" id="gcapline"></div>
       <div id="legend" class="legend"></div>
+      <div class="xbar" id="edgesw" title="what the bars on the right edge show"></div>
       <div id="main" style="height:520px"></div>
       <div id="volwrap"><div id="vol" style="height:86px"></div>
         <div class="volcap" id="volcap"></div></div>
       <div class="says" id="says-main"></div>
       <details class="det"><summary>details</summary><div id="det-main"></div></details>
+    </div>
+  </div>
+
+  <div class="grid" style="margin-bottom:12px">
+    <div class="card c6">
+      <h2 id="bgwh">Between the walls <span class="sub" id="bgwsub"></span></h2>
+      <div id="bgwall"></div>
+      <div class="says" id="says-bgw"></div>
+    </div>
+    <div class="card c6">
+      <h2>Inside the expected move <span class="sub" id="bgesub"></span></h2>
+      <div id="bgem"></div>
+      <div class="says" id="says-bge"></div>
     </div>
   </div>
 
@@ -559,6 +592,18 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
       <div id="heat" style="height:560px"></div>
       <div class="says" id="says-heat"></div>
       <details class="det"><summary>details</summary><div id="det-heat"></div></details>
+    </div>
+  </div>
+  <div class="grid" style="margin-bottom:12px">
+    <div class="card c12">
+      <h2>Full chain by expiration <span class="sub" id="oihsub"></span></h2>
+      <div class="dim" style="font-size:10px;margin:-2px 0 7px">
+        Every strike and expiry in the pre-market snapshot, not just the
+        0&ndash;2 DTE window the scanner's walls read. Each column is one
+        expiration.</div>
+      <div class="xbar" id="oihbar"></div>
+      <div id="oiheat" style="height:520px"></div>
+      <div class="says" id="says-oih"></div>
     </div>
   </div>
   <div class="grid">
@@ -1314,11 +1359,77 @@ function drawMain(){
       bgcolor:'rgba(7,9,14,.72)',borderpad:1});
   }
 
+  /* ---- the right-edge bars: three views of the same price axis ---------
+     EDGE 'gex' is the scanner's own net GEX by strike and stays the
+     default, unchanged. 'oi' and 'fgex' come from the full-chain snapshot
+     and are only offered when there is one. */
   const sn=d.strikes_now||[];
-  tr.push({type:'bar',orientation:'h',x:sn.map(r=>r.gex),y:sn.map(r=>r.k),
-    xaxis:'x2',yaxis:'y',width:(d.step||5)*.82,
-    marker:{color:sn.map(r=>r.gex<0?'rgba(239,68,68,.75)':'rgba(34,197,94,.75)')},
-    hovertemplate:'%{y}  %{x:.1f}M<extra></extra>',name:''});
+  const oiRows=(EDGE==='gex')?null:oiByStrike(SYM,p.s,p.t);
+  if(EDGE!=='gex'&&!oiRows){
+    anns.push({xref:'paper',x:.995,xanchor:'right',yref:'paper',y:.5,
+      text:'no OI snapshot',showarrow:false,
+      font:{size:9,color:'#8a94a4',family:'ui-sans-serif'}});
+  }
+  if(EDGE==='oi'&&oiRows){
+    /* Calls right of zero, puts left, so the shape of the book reads at a
+       glance. Both are positive counts; the sign is presentation only. */
+    const W=(d.step||5)*.82;
+    tr.push({type:'bar',orientation:'h',xaxis:'x2',yaxis:'y',width:W,
+      x:oiRows.map(r=>r.oic),y:oiRows.map(r=>r.k),
+      marker:{color:'rgba(34,197,94,.75)'},name:'',
+      customdata:oiRows.map(r=>[r.top||'-',r.oip,
+        r.by.slice(0,3).map(b=>b[0].slice(5)+' '+b[1]+'c/'+b[2]+'p').join('  ')]),
+      hovertemplate:'%{y}  <b>%{x:,} calls</b> / %{customdata[1]:,} puts'+
+        '<br>top expiry %{customdata[0]}<br>%{customdata[2]}<extra></extra>'});
+    tr.push({type:'bar',orientation:'h',xaxis:'x2',yaxis:'y',width:W,
+      x:oiRows.map(r=>-r.oip),y:oiRows.map(r=>r.k),
+      marker:{color:'rgba(239,68,68,.75)'},name:'',
+      customdata:oiRows.map(r=>[r.top||'-',r.oip]),
+      hovertemplate:'%{y}  <b>%{customdata[1]:,} puts</b>'+
+        '<br>top expiry %{customdata[0]}<extra></extra>'});
+  }else if(EDGE==='fgex'&&oiRows){
+    tr.push({type:'bar',orientation:'h',xaxis:'x2',yaxis:'y',
+      width:(d.step||5)*.82,
+      x:oiRows.map(r=>r.ngex/1e6),y:oiRows.map(r=>r.k),
+      marker:{color:oiRows.map(r=>r.ngex<0?'rgba(239,68,68,.75)'
+                                          :'rgba(34,197,94,.75)')},
+      hovertemplate:'%{y}  %{x:,.0f}M<extra></extra>',name:''});
+  }else{
+    tr.push({type:'bar',orientation:'h',x:sn.map(r=>r.gex),y:sn.map(r=>r.k),
+      xaxis:'x2',yaxis:'y',width:(d.step||5)*.82,
+      marker:{color:sn.map(r=>r.gex<0?'rgba(239,68,68,.75)':'rgba(34,197,94,.75)')},
+      hovertemplate:'%{y}  %{x:.1f}M<extra></extra>',name:''});
+  }
+  /* mark the pair the chosen view implies, using the engine's own rule */
+  if(oiRows){
+    const w=(EDGE==='oi')?oiWalls(oiRows,p.s,'oic','oip')
+                         :oiWalls(oiRows,p.s,'cgex','pgex');
+    [[w[0],'#dc2626','call wall'],[w[1],'#16a34a','put wall']]
+      .forEach(function(x){
+        if(x[0]==null)return;
+        if(!inRange(x[0])){
+          /* The full-chain call wall is usually ABOVE the day's range --
+             SPX's sits at 7700 against a 7020-7130 chart. Dropping it would
+             hide the one level this view exists to surface, so it becomes
+             an edge arrow like every other off-scale level here. */
+          edge(x[0],x[1],x[2]+' '+fmt(x[0],0),true);
+          return;
+        }
+        anns.push({xref:'paper',x:.998,xanchor:'right',yref:'y',y:x[0],
+          text:x[2]+' '+fmt(x[0],0),showarrow:false,
+          font:{size:8,color:x[1],family:'ui-sans-serif'},
+          bgcolor:'rgba(7,9,14,.92)',borderpad:2});
+      });
+  }
+  /* A stale or missing book must never pass for fresh data. */
+  const note=(EDGE==='gex')?null:oiStaleNote(SYM);
+  if(note){
+    anns.push({xref:'paper',x:.995,xanchor:'right',yref:'paper',y:.965,
+      text:note,showarrow:false,
+      font:{size:8.5,color:'#fbbf24',family:'ui-sans-serif'},
+      bgcolor:'rgba(7,9,14,.92)',bordercolor:'#78500c',borderwidth:1,
+      borderpad:2});
+  }
 
   /* ---- regime badge -------------------------------------------------------
      The Gamma read panel's headline, moved onto the chart it describes
@@ -1346,7 +1457,9 @@ function drawMain(){
       rangeslider:{visible:false},tickformat:'%H:%M',
       showticklabels:!volOn(d)}),
     xaxis2:Object.assign({},AX,{domain:[.835,1],zeroline:true,
-      title:{text:'net GEX $M',font:{size:9,color:'#4b5565'}}}),
+      title:{text:(EDGE==='oi')?'open interest'
+                 :(EDGE==='fgex')?'full-chain GEX $M':'net GEX $M',
+             font:{size:9,color:'#4b5565'}}}),
     yaxis:Object.assign({},AX,{side:'left',range:[YLO,YHI]}),
     /* Invisible axis the print bars hang from. It shares the price pane but
        has its own scale, and the range is set to ~5x the tallest bar so the
@@ -1813,6 +1926,104 @@ const HHMMOF=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+
 
 /* Median, not mean: the engine's cycle is ~70s but a stalled poll leaves one
    8-minute gap that would drag an average and stretch every final bar. */
+/* =====================================================================
+   FULL-CHAIN OPEN INTEREST, and gamma recomputed from it.
+
+   oi.json holds every strike and expiry within +/-10% of spot out to ~60
+   DTE, snapshotted once before the open. The scanner's own walls read 0-2
+   DTE within +/-3%, which is the right window for what pins price today and
+   blind to the rest of the board: measured on 2026-12-14's book the scanner
+   sees 124,625 contracts of SPX open interest against 6,402,196 actually
+   listed, and its OI call wall sits 7.1% below the full chain's.
+
+   WHAT IS RECOMPUTED AND WHAT IS FROZEN
+   -------------------------------------
+   Gamma is re-evaluated at the replay slider's spot and its time to expiry,
+   so the profile breathes as price moves. Implied vol is NOT: it is the
+   morning snapshot's. Good enough to rank strikes, wrong for a live greek,
+   and the panels say so.
+
+   The sign convention is gex_engine.compute_gex's, deliberately:
+   one Black-Scholes gamma per strike and expiry serves both legs (they are
+   equal), dollar gamma is oi * gamma * spot^2 * 0.01 * 100, and net is
+   calls MINUS puts. Labelled "full-chain GEX" everywhere so it is never
+   mistaken for the scanner's 0-2 DTE net GEX, which is a different number
+   from a different window.
+   ===================================================================== */
+let OI={syms:{}};
+const OIRATE=0.04, OIYEAR=365*24*3600;
+
+function bsGamma(S,K,T,sig){
+  if(!(S>0&&K>0&&T>0&&sig>0))return 0;
+  const d1=(Math.log(S/K)+(OIRATE+.5*sig*sig)*T)/(sig*Math.sqrt(T));
+  return Math.exp(-.5*d1*d1)/Math.sqrt(2*Math.PI)/(S*sig*Math.sqrt(T));
+}
+/* Years to a 15:00 CT settlement, floored at a minute so an expiring
+   contract stays finite rather than dividing by zero -- the engine's rule. */
+function oiYearFrac(exp,dateStr,hhmm){
+  const a=Date.parse(exp+'T15:00:00Z');
+  const b=Date.parse(dateStr+'T'+(hhmm||'08:30')+':00Z');
+  if(isNaN(a)||isNaN(b))return 0;
+  return Math.max((a-b)/1000,60)/OIYEAR;
+}
+
+/* Per-strike book at the replay moment.
+   [{k, oic, oip, cgex, pgex, ngex}] sorted by strike. */
+function oiByStrike(sym,spot,hhmm){
+  const d=OI.syms&&OI.syms[sym];
+  if(!d||!d.cells||!d.cells.length)return null;
+  const date=OI.date||d.session;
+  const f=spot*spot*.01*100;
+  const out={};
+  for(let i=0;i<d.cells.length;i++){
+    const c=d.cells[i], e=d.exps[c[0]], k=d.strikes[c[1]];
+    const oic=c[2]||0, oip=c[3]||0, iv=c[4]||0;
+    const row=out[k]||(out[k]={k:k,oic:0,oip:0,cgex:0,pgex:0,by:[]});
+    row.oic+=oic; row.oip+=oip;
+    if(oic+oip>0)row.by.push([e,oic,oip]);
+    if(iv>0){
+      const g=bsGamma(spot,k,oiYearFrac(e,date,hhmm),iv);
+      row.cgex+=oic*g*f; row.pgex+=oip*g*f;
+    }
+  }
+  const rows=Object.keys(out).map(k=>out[k]).sort((a,b)=>a.k-b.k);
+  rows.forEach(function(r){
+    r.ngex=r.cgex-r.pgex;
+    r.by.sort((a,b)=>(b[1]+b[2])-(a[1]+a[2]));
+    r.top=r.by.length?r.by[0][0]:null;
+  });
+  return rows;
+}
+
+/* gex_engine._walls: biggest call-side strike at or above spot*0.999, and
+   biggest put-side at or below spot*1.001. The bands overlap by 0.2%, which
+   is why a crossed pair means both are stacked on price. */
+function oiWalls(rows,spot,ck,pk){
+  if(!rows||!rows.length)return [null,null];
+  const ab=rows.filter(r=>r.k>=spot*.999), be=rows.filter(r=>r.k<=spot*1.001);
+  const pick=function(a,key){
+    return (a.length?a:rows).reduce((m,r)=>r[key]>m[key]?r:m).k;};
+  return [pick(ab,ck),pick(be,pk)];
+}
+
+/* What the amber note reads. Null when the book IS the session's own.
+
+   Two ways it can be wrong, and both must be visible rather than silent:
+   the extractor fell back to an older session, or the payload was built for
+   a different day than the one on screen. The second is a build mistake
+   rather than missing data -- extract_oi.py is passed the day's date for
+   exactly that reason -- but a desk that quietly showed Monday's book over
+   Friday's tape would be the worst kind of wrong, so it is checked here
+   too. */
+function oiStaleNote(sym){
+  const d=OI.syms&&OI.syms[sym];
+  if(!d)return 'no OI snapshot for this day';
+  const day=(DAY[sym]||{}).date;
+  if(day&&OI.date&&OI.date!==day)
+    return 'OI book is '+OI.date+', tape is '+day;
+  return d.stale?('OI snapshot: from '+d.session):null;
+}
+
 function cycGap(tl){
   const g=[];
   for(let i=1;i<tl.length;i++)g.push(MINOF(tl[i].t)-MINOF(tl[i-1].t));
@@ -1867,6 +2078,401 @@ function wallRuns(tl,key){
 const WROLES=[['cw','#dc2626','Call wall',.38,.04],
               ['pw','#16a34a','Put wall',.38,-.42],
               ['mag','#f59e0b','Magnet',.14,-.07]];
+
+/* =====================================================================
+   POSITION GAUGES, under the Market chart.
+
+   Two questions the chart answers only by eye: how far is spot from each
+   wall, and how far through the expected move the day has travelled. Both
+   follow the replay slider.
+
+   THE THREE CASES THAT BREAK THE OBVIOUS VERSION
+   ----------------------------------------------
+   A gauge that assumes a tidy put < spot < call would misread this desk
+   often. Measured across 108 cycles on 2026-12-11:
+
+     * spot sits OUTSIDE both walls on 31 SPX cycles and 34 of SPY's. The
+       heading says which side it broke rather than pinning the dot to an
+       edge and implying the day is still contained.
+     * both walls land on the SAME strike on 29 of SPY's cycles. The span
+       collapses to zero, so the scale falls back to a strike-step window
+       instead of dividing by nothing.
+     * the call wall sits BELOW the put wall on 7 SPX cycles. Nothing here
+       assumes call > put: the track is ordered by price and coloured by
+       role, so a crossed pair draws correctly.
+
+       That crossing is not the chain contradicting itself, which is what
+       this panel said until 2026-12-12. gex_engine._walls takes the call
+       wall from strikes at or above spot x 0.999 and the put wall from at
+       or below spot x 1.001; those bands OVERLAP across 0.2%. So cw < pw
+       implies spot x 0.999 <= cw < pw <= spot x 1.001 -- both walls are
+       inside that band, stacked on price. There is no other way to get an
+       inversion, which is why the panel can state it flatly.
+
+   NOT "PREVIOUS DAY"
+   ------------------
+   The reference picture badges a wall as carried over from the previous
+   session. The live payload holds only today's cycles, and the archive
+   rebuild that would answer it costs ~40s, so instead each row carries how
+   long that strike has held the wall TODAY, from the same wallRuns() the
+   persistence chart uses. Same question -- is this level stable -- from
+   data we actually have.
+   ===================================================================== */
+const BGPAD=.18;          /* of the span, each side, so nothing hugs an edge */
+
+/* Values -> 0-100%. Returns null when there is nothing to place. */
+function bgScale(vals,fallback){
+  const v=vals.filter(x=>x!=null&&isFinite(x));
+  if(!v.length)return null;
+  let lo=Math.min.apply(null,v), hi=Math.max.apply(null,v);
+  if(hi-lo<1e-9){const e=Math.abs(fallback||1)*1.5;lo-=e;hi+=e;}
+  const pad=(hi-lo)*BGPAD; lo-=pad; hi+=pad;
+  return function(x){return Math.max(0,Math.min(100,(x-lo)/(hi-lo)*100));};
+}
+function bgMark(pos,color,label,thin){
+  const L=pyFixed(pos,2);
+  return '<div class="bgmk" style="left:'+L+'%;background:'+color+
+    (thin?';width:2px;height:13px;top:19px;opacity:.55':'')+'"></div>'+
+    (label?'<div class="bgml" style="left:'+L+'%;color:'+color+'">'+label+
+      '</div>':'');
+}
+/* The two walls share a strike often enough that drawing them as two marks
+   is a bug, not an edge case: 29 of SPY's 108 cycles on 2026-12-11, and MU
+   and MSFT both end the day that way. Overlaid, whichever draws last wins
+   and the gauge silently shows one wall. Coincident marks become ONE split
+   mark -- call red on top, put green below -- labelled once. */
+function bgWallMarks(pc,pp,C,P,lc,lp){
+  if(Math.abs(pc-pp)>1.2)return bgMark(pc,C,lc)+bgMark(pp,P,lp);
+  const L=pyFixed((pc+pp)/2,2);
+  return '<div class="bgmk" style="left:'+L+'%;height:11px;background:'+C+
+      '"></div>'+
+    '<div class="bgmk" style="left:'+L+'%;top:26px;height:11px;background:'+P+
+      '"></div>'+
+    '<div class="bgml" style="left:'+L+'%;color:#c3ccd8">'+lc+
+      ' <span style="opacity:.7">both</span></div>';
+}
+function bgDot(pos,label){
+  const L=pyFixed(pos,2);
+  return '<div class="bgdot" style="left:'+L+'%"></div>'+
+    '<div class="bgsp" style="left:'+L+'%">'+label+'</div>';
+}
+function bgRow(color,name,val,tag){
+  return '<div class="bgrow"><div class="bgnm">'+
+    '<span class="bgbar" style="background:'+color+'"></span>'+name+'</div>'+
+    '<div><span class="bgvl">'+val+'</span>'+
+    (tag?'<span class="bgtag">'+tag+'</span>':'')+'</div></div>';
+}
+/* 194 -> "3h 14m". Hold times run from one cycle to the whole session. */
+function bgDur(m){
+  if(m==null)return '';
+  const h=Math.floor(m/60), r=Math.round(m%60);
+  return h?(h+'h '+r+'m'):(r+'m');
+}
+function bgBlank(el,sub,say,msg){
+  if(el)el.innerHTML='<div class="lnnone">'+msg+'</div>';
+  if(sub)sub.textContent='';
+  if(say)say.textContent='';
+}
+
+/* Which book the right-edge bars show. 'gex' is the scanner's own 0-2 DTE
+   net GEX and stays the default: it is what every other panel and all four
+   paper bots are reading, and the full-chain views are an addition to it,
+   not a correction of it. */
+let EDGE='gex';
+const EDGES=[['gex','GEX','the scanner\u2019s 0-2 DTE net GEX by strike'],
+             ['oi','OI','full-chain open interest, calls right, puts left'],
+             ['fgex','Full-chain GEX',
+              'dollar gamma across every expiry in the snapshot']];
+
+function drawEdgeSwitch(){
+  const bar=$('#edgesw');
+  if(!bar)return;
+  const have=!!(OI.syms&&OI.syms[SYM]);
+  bar.innerHTML='<span class="xlab">right edge</span>'+
+    EDGES.map(function(e){
+      const off=(e[0]!=='gex'&&!have);
+      return '<button class="xb'+(e[0]===EDGE?' on':'')+'" data-e="'+e[0]+'"'+
+        (off?' disabled':'')+' title="'+e[2]+
+        (off?' \u2014 no snapshot for this day':'')+'">'+e[1]+'</button>';
+    }).join('');
+  bar.querySelectorAll('button').forEach(function(b){
+    b.onclick=function(){
+      if(b.disabled)return;
+      EDGE=b.dataset.e;drawEdgeSwitch();drawMain();};});
+}
+
+/* ---- full-chain heatmap, strike x expiration -------------------------
+   The day heatmap next to this one is strike x TIME for the near window.
+   This is the other axis: one column per expiration, so a strike that is
+   quiet today but heavy next Friday shows up as a bright cell out to the
+   right. OI and full-chain GEX share the layout and the toggle. */
+let OIH='oi';
+
+function drawOIHeat(){
+  const el=$('#oiheat'); if(!el)return;
+  const sub=$('#oihsub'), say=$('#says-oih'), bar=$('#oihbar');
+  if(bar)bar.innerHTML='<span class="xlab">show</span>'+
+    [['oi','OI'],['fgex','Full-chain GEX']].map(function(m){
+      return '<button class="xb'+(m[0]===OIH?' on':'')+'" data-m="'+m[0]+
+        '">'+m[1]+'</button>';}).join('');
+  if(bar)bar.querySelectorAll('button').forEach(function(b){
+    b.onclick=function(){OIH=b.dataset.m;drawOIHeat();};});
+
+  const d=OI.syms&&OI.syms[SYM], p=opNow();
+  const note=oiStaleNote(SYM);
+  if(!d||!d.cells||!d.cells.length){
+    Plotly.purge('oiheat');
+    if(sub)sub.textContent='';
+    if(say)say.textContent=note||'No full-chain snapshot for this session.';
+    return;
+  }
+  const spot=(p&&p.s)||d.spot, date=OI.date||d.session;
+  const f=spot*spot*.01*100;
+
+  /* z[strikeIndex][expiryIndex] -- Plotly wants rows by y. */
+  const z=d.strikes.map(()=>d.exps.map(()=>null));
+  const hov=d.strikes.map(()=>d.exps.map(()=>''));
+  let hi=0; const vals=[];
+  for(let i=0;i<d.cells.length;i++){
+    const c=d.cells[i], ei=c[0], ki=c[1];
+    const oic=c[2]||0, oip=c[3]||0, iv=c[4]||0;
+    let v;
+    if(OIH==='oi'){
+      v=oic+oip;
+    }else{
+      const g=iv>0?bsGamma(spot,d.strikes[ki],
+                           oiYearFrac(d.exps[ei],date,p&&p.t),iv):0;
+      v=(oic-oip)*g*f/1e6;
+    }
+    z[ki][ei]=v;
+    vals.push(Math.abs(v));
+    hi=Math.max(hi,Math.abs(v));
+    const g2=iv>0?bsGamma(spot,d.strikes[ki],
+                          oiYearFrac(d.exps[ei],date,p&&p.t),iv):0;
+    hov[ki][ei]=d.exps[ei]+'<br>strike '+fmt(d.strikes[ki],0)+
+      '<br>OI '+oic.toLocaleString()+' calls / '+oip.toLocaleString()+' puts'+
+      '<br>IV '+(iv?pyFixed(iv*100,1)+'%':'--')+
+      '<br>gamma $'+pyFixed((oic+oip)*g2*f/1e6,1)+'M';
+  }
+  /* ---- cap the colour scale, or one strike eats the whole panel -------
+     SPX 7000 carries 893,472 contracts on 2026-12-14, roughly ten times
+     the next strike. Mapped linearly that single cell takes the top of the
+     scale and every other cell renders as background: the panel becomes a
+     black rectangle with one bright square, which is worse than useless
+     because it looks like there is no other open interest.
+
+     So the scale tops out at the 98th percentile and anything above it
+     clamps to the end colour. The DATA is untouched -- the hover still
+     reports the true figure, and the caption says the scale is capped and
+     names the biggest cell -- but the other 2,300 cells become readable.
+     A log scale was the alternative and reads worse for a quantity people
+     want to compare by eye. */
+  const sorted=vals.slice().sort((a,b)=>a-b);
+  const pct=sorted.length?sorted[Math.floor(sorted.length*.98)]:0;
+  const cap=(pct>0&&hi>pct*1.5)?pct:hi;
+  const capped=cap<hi;
+  const seq=OIH==='oi';
+  Plotly.react('oiheat',[{
+    type:'heatmap',x:d.exps,y:d.strikes,z:z,text:hov,
+    hovertemplate:'%{text}<extra></extra>',
+    colorscale:seq?[[0,'#0b1220'],[.25,'#13324a'],[.5,'#1d6a5e'],
+                    [.75,'#5fae3f'],[1,'#e8dc3f']]
+                  :[[0,'#ef4444'],[.5,'#0b1220'],[1,'#22c55e']],
+    zmid:seq?undefined:0,zmin:seq?0:-cap,zmax:cap||1,
+    xgap:1,ygap:0,showscale:true,
+    colorbar:{thickness:9,len:.82,outlinewidth:0,
+      tickfont:{size:8,color:'#5b6676'}}}],
+    Object.assign({},LAY,{
+      height:520,margin:{l:58,r:8,t:8,b:46},
+      xaxis:Object.assign({},AX,{type:'category',tickangle:-40,
+        tickfont:{size:8.5,color:'#6b7684'}}),
+      yaxis:Object.assign({},AX,{tickfont:{size:9,color:'#6b7684'}}),
+      shapes:[{type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:spot,y1:spot,
+        line:{color:'#e8edf5',width:1.2,dash:'dot'}}],
+      annotations:[{xref:'paper',x:.004,xanchor:'left',yref:'y',y:spot,
+        text:'spot '+fmt(spot,2),showarrow:false,yanchor:'bottom',
+        font:{size:8.5,color:'#e8edf5',family:'ui-sans-serif'},
+        bgcolor:'rgba(7,9,14,.9)',borderpad:2}].concat(
+        note?[{xref:'paper',x:.996,xanchor:'right',yref:'paper',y:1.02,
+          text:note,showarrow:false,
+          font:{size:8.5,color:'#fbbf24',family:'ui-sans-serif'},
+          bgcolor:'rgba(7,9,14,.92)',bordercolor:'#78500c',borderwidth:1,
+          borderpad:2}]:[])}),
+    CFG);
+
+  /* highlight the walls the full chain implies */
+  const rows=oiByStrike(SYM,spot,p&&p.t);
+  const w=(OIH==='oi')?oiWalls(rows,spot,'oic','oip')
+                      :oiWalls(rows,spot,'cgex','pgex');
+  if(sub)sub.textContent=d.session+' \u00b7 '+d.strikes.length+' strikes \u00d7 '+
+    d.exps.length+' expirations';
+  const tot=d.cells.reduce((a,c)=>a+(c[2]||0)+(c[3]||0),0);
+  const capTxt=capped
+    ? ' The colour scale is capped at the 98th percentile, '+
+      (seq?fmt(cap,0)+' contracts':'$'+pyFixed(cap,0)+'M')+
+      ', because the heaviest cell is '+
+      (seq?fmt(hi,0)+' contracts':'$'+pyFixed(hi,0)+'M')+
+      ' and on a straight scale it would render every other cell as '+
+      'background. Hover still shows the true figure.'
+    : '';
+  if(say)say.textContent=
+    (note?note+'. ':'')+
+    'Call wall '+fmt(w[0],0)+', put wall '+fmt(w[1],0)+
+    ' on the full chain, against '+fmt(spot,2)+' spot. '+
+    tot.toLocaleString()+' contracts of open interest across '+
+    d.exps.length+' expirations \u2014 the scanner\u2019s own walls read only '+
+    'the 0\u20132 DTE slice of this. Implied vol is the pre-market '+
+    'snapshot\u2019s, so the gamma here re-prices as spot moves but the vol '+
+    'surface stays frozen at its morning shape.'+capTxt+
+    ' Untested for edge.';
+}
+
+function drawBands(){drawWallGauge();drawEMGauge();}
+
+/* TWO tracks, not one. The gamma pair sits ON spot -- median 0.19% away on
+   SPY, 0.02% on SPX at the close -- while the OI pair is 1.4% to 8.5% out.
+   Drawn on a single scale the gamma walls collapse into the middle and into
+   each other, so each pair gets its own track scaled to itself.
+
+   They are not two versions of the same number. The gamma wall is where
+   dealer hedging is concentrated RIGHT NOW and it moves 3-6 times a day; the
+   OI wall is where the most contracts are open and it barely moves, because
+   open interest only updates overnight. That is why the gamma pair reads
+   "broken" so often and the OI pair never did on 2026-12-11 -- 0 of 972
+   cycles. Neither fact is evidence a level holds: the gamma wall is rarely
+   broken because it FOLLOWS spot, and the OI wall was never reached because
+   it was 2-8% away on a day that moved less than that. Untested for edge. */
+function drawWallGauge(){
+  const el=$('#bgwall'),sub=$('#bgwsub'),say=$('#says-bgw');
+  if(!el)return;
+  const d=DAY[SYM],p=opNow();
+  if(!p||p.s==null||(p.cw==null&&p.oic==null))
+    return bgBlank(el,sub,say,'no walls for this cycle');
+
+  const sp=p.s,step=strikeStep(d),C='#dc2626',P='#16a34a';
+  const kf=function(v){return fmt(v,Math.abs(v%1)>1e-9?(step<1?2:1):0);};
+  const tl=(d.timeline||[]).slice(0,TI+1);
+  const lastRun=function(key){
+    const r=wallRuns(tl,key);return r.length?r[r.length-1]:null;};
+
+  let html='',rows='';
+  const PAIRS=[['Gamma','now \u00b7 moves with spot','cw','pw','gamma'],
+               ['Open interest','overnight \u00b7 barely moves','oic','oip','OI']];
+  let gstate=null;
+  PAIRS.forEach(function(G){
+    const nm=G[0],note=G[1],ck=G[2],pk=G[3],sn=G[4];
+    const cv=p[ck],pv=p[pk];
+    if(cv==null||pv==null)return;
+    const sc=bgScale([cv,pv,sp],step);
+    html+='<div class="bghd">'+nm.toUpperCase()+' \u00b7 '+note+'</div>'+
+      '<div class="bgw"><div class="bgln"></div>'+
+      bgWallMarks(sc(cv),sc(pv),C,P,kf(cv),kf(pv))+
+      bgDot(sc(sp),fmt(sp,2))+'</div>';
+    const dc=cv-sp,dp=sp-pv;
+    const rc=lastRun(ck),rp=lastRun(pk);
+    rows+=bgRow(C,'To '+sn+' call wall',
+        pyFixed(Math.abs(dc),1)+' pts',
+        (dc>0?'overhead':dc<0?'spot is above it':'spot is on it')+
+        (rc?' \u00b7 held '+bgDur(rc.mins):''))+
+      bgRow(P,'To '+sn+' put wall',
+        pyFixed(Math.abs(dp),1)+' pts',
+        (dp>0?'below':dp<0?'spot is under it':'spot is on it')+
+        (rp?' \u00b7 held '+bgDur(rp.mins):''));
+    if(ck==='cw')gstate={dc:dc,dp:dp,cv:cv,pv:pv};
+  });
+  el.innerHTML=html+rows;
+
+  const g=gstate;
+  const where=!g?'OI walls only'
+    :(g.dc>=0&&g.dp>=0)?'inside the gamma walls'
+    :(g.dc<0&&g.dp<0)?'gamma walls stacked at spot'
+    :g.dc<0?'spot is above the gamma call wall'
+           :'spot is below the gamma put wall';
+  if(sub)sub.textContent=p.t+' \u00b7 '+where;
+
+  const bits=[];
+  if(g)bits.push((g.dc>=0&&g.dp>=0)
+    ? ('Spot '+fmt(sp,2)+' is between the gamma walls, '+
+       pyFixed(Math.abs(g.dc),1)+' pts under '+kf(g.cv)+' and '+
+       pyFixed(Math.abs(g.dp),1)+' pts over '+kf(g.pv)+'.')
+    : ((g.dc<0&&g.dp<0)
+        ? ('Both gamma walls are sitting on spot: the call wall '+kf(g.cv)+
+           ' and the put wall '+kf(g.pv)+', with price between them. The '+
+           'engine takes the call wall at or above spot \u00d7 0.999 and the '+
+           'put wall at or below spot \u00d7 1.001, and those two bands '+
+           'overlap by 0.2%, so the pair can cross while both are '+
+           'effectively AT price. That is the tolerance, not a '+
+           'contradiction in the chain.')
+        : (g.dc<0
+            ? ('Spot has broken above the gamma call wall at '+kf(g.cv)+
+               ', by '+pyFixed(-g.dc,1)+' pts.')
+            : ('Spot has broken below the gamma put wall at '+kf(g.pv)+
+               ', by '+pyFixed(-g.dp,1)+' pts.'))));
+  if(p.oic!=null&&p.oip!=null)bits.push('The OI walls at '+kf(p.oic)+
+    ' and '+kf(p.oip)+' are the outer pair \u2014 that is the level beyond '+
+    'the day\u2019s movement.');
+  bits.push('The two measure different things: gamma is where hedging sits '+
+    'now and tracks at-the-money, so it is close to spot by construction and '+
+    'moves all day; open interest is accumulated positioning and only '+
+    'updates overnight. Neither is tested for edge here \u2014 a wall '+
+    'describes pressure, it does not forecast.');
+  if(say)say.textContent=bits.join(' ');
+}
+
+/* Daily and weekly in ONE box. Both bands are centred on a CLOSE, not on
+   the open -- the daily on yesterday's, the weekly on the prior Friday's --
+   because that is what the straddle quotes a move away from. So a weekly
+   reading can be far outside 2 sigma late in a trending week and be
+   perfectly correct; it is measuring from Friday, not from this morning. */
+function drawEMGauge(){
+  const el=$('#bgem'),sub=$('#bgesub'),say=$('#says-bge');
+  if(!el)return;
+  const d=DAY[SYM],p=opNow();
+  const dem=d&&d.daily_em, wem=d&&d.weekly_em, sp=p?p.s:null;
+  const ok=function(e){return e&&e.center!=null&&e.price;};
+  if(sp==null||(!ok(dem)&&!ok(wem)))
+    return bgBlank(el,sub,say,'no expected-move band for this session');
+
+  const same=!!(dem&&wem&&dem.expiry&&dem.expiry===wem.expiry);
+  let html='',rows='',best=null;
+  [['Daily',dem,'#4ade80'],['Weekly',wem,'#e879f9']].forEach(function(B){
+    const nm=B[0],em=B[1],col=B[2];
+    if(!ok(em))return;
+    const ctr=em.center,sg=em.price,ndp=Math.abs(ctr)<100?2:0;
+    const sc=bgScale([ctr-2*sg,ctr+2*sg,sp],sg);
+    const z=(sp-ctr)/sg;
+    html+='<div class="bghd">'+nm.toUpperCase()+' \u00b7 \u00b1'+pyFixed(sg,2)+
+      ' at 1\u03c3'+(em.src==='est'?' \u00b7 estimated':'')+'</div>'+
+      '<div class="bgw"><div class="bgln"></div>'+
+      bgMark(sc(ctr),'#64748b','',true)+
+      bgMark(sc(ctr-2*sg),col,'',true)+bgMark(sc(ctr+2*sg),col,'',true)+
+      bgMark(sc(ctr-sg),col,fmt(ctr-sg,ndp))+
+      bgMark(sc(ctr+sg),col,fmt(ctr+sg,ndp))+
+      bgDot(sc(sp),fmt(sp,2))+'</div>';
+    const az=Math.abs(z);
+    rows+=bgRow(col,nm+' move so far',pySigned(sp-ctr,1)+' pts',
+      pySigned(z,2)+'\u03c3 \u00b7 '+
+      (az<=1?'inside 1\u03c3':az<=2?'past 1\u03c3, inside 2\u03c3':'past 2\u03c3'));
+    if(best==null||az>best.az)best={nm:nm,az:az,z:z};
+  });
+  el.innerHTML=html+rows;
+  if(sub)sub.textContent=p.t+(same?' \u00b7 one contract serves both':'');
+  const bits=[];
+  if(best)bits.push('The '+best.nm.toLowerCase()+' band is the stretched one at '+
+    pySigned(best.z,2)+' sigma.');
+  bits.push('Each band is centred on a CLOSE, not on this morning\u2019s open: '+
+    'the daily on yesterday\u2019s, the weekly on the prior Friday\u2019s. '+
+    'A weekly reading far outside 2 sigma means the week has travelled, not '+
+    'that the number is wrong.');
+  bits.push('This is the band for the WHOLE session, which is why it does not '+
+    'match the smaller daily figure in the straddle table below \u2014 that '+
+    'one is what the contract still has left to move from here, and it decays '+
+    'through the day.');
+  if(same)bits.push('Today the nearest expiry IS the weekly, so both bands '+
+    'are priced off the same contract and differ only in where they are '+
+    'anchored.');
+  if(say)say.textContent=bits.join(' ');
+}
 
 function drawWallRuns(){
   const d=DAY[SYM], tl=d.timeline.slice(0,TI+1);
@@ -4320,7 +4926,7 @@ function render(){
   $('#stamp').textContent=d.date+' '+p.t+' CT'+(d.partial?' \u00b7 SESSION RUNNING':'');
   $('#tolive').textContent=d.partial?'Jump to latest':'Jump to close';
   $('#tlab').textContent=p.t;
-  drawMain();drawVol();drawGauges();drawHeat();drawWallRuns();drawGrid();drawVOI();drawStren();drawToday();drawFlowBias();
+  drawEdgeSwitch();drawMain();drawVol();drawBands();drawGauges();drawHeat();drawOIHeat();drawWallRuns();drawGrid();drawVOI();drawStren();drawToday();drawFlowBias();
   drawTmat();drawRegime();drawRgRow();drawRgVr();drawTmStrip();drawBots();
   drawTChips();drawGSay();drawEM();
   drawPTiles();drawOIDte();drawThresh();
@@ -4354,7 +4960,7 @@ function setSym(s){SYM=s;const n=DAY[s].timeline.length;
 
 Promise.resolve(__PAYLOAD__).then(function(a){
   DAY=a[0];BOTS=(a[1].bots||a[1]);EXT=a[2];REG=a[3]||{tickers:{}};
-  LVR=a[4]||{tickers:{}};ALR=a[5]||{tickers:{}};
+  LVR=a[4]||{tickers:{}};ALR=a[5]||{tickers:{}};OI=a[6]||{syms:{}};
   /* Newest print at the top. The extractor picks the 60 biggest by premium,
      which is the right SELECTION -- but it returned them in premium order, so
      the top of the table was an 08:32 print still sitting there at noon. Sort
