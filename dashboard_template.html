@@ -133,6 +133,21 @@
   .gcard .gc-top{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
   .gcard .gc-sym{font-size:20px;font-weight:800;letter-spacing:.5px}
   .gcard .gc-spot{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  /* Change flashing. The data underneath only moves every 15s (spot) or ~65s
+     (full chain), so a number that silently swaps reads as a dead page. These
+     mark the cell that actually changed. Cost: nothing -- the data is already
+     here; the page just never said anything had happened.
+     Background only, never colour or weight: a value must stay readable while
+     it flashes, and the up/down tint must not fight .up/.down text colour. */
+  @keyframes flashUp{from{background:rgba(34,197,94,.42)}to{background:transparent}}
+  @keyframes flashDn{from{background:rgba(239,68,68,.42)}to{background:transparent}}
+  @keyframes flashCh{from{background:rgba(234,179,8,.40)}to{background:transparent}}
+  .flash-up{animation:flashUp .9s ease-out 1;border-radius:4px}
+  .flash-dn{animation:flashDn .9s ease-out 1;border-radius:4px}
+  .flash-ch{animation:flashCh 1.4s ease-out 1;border-radius:4px}
+  @media (prefers-reduced-motion:reduce){
+    .flash-up,.flash-dn,.flash-ch{animation-duration:.01ms}
+  }
   .gcard .gc-chg{font-size:12px}
   .gcard .gc-chg.up{color:var(--bull)} .gcard .gc-chg.down{color:var(--bear)}
   .gcard .gc-rg{margin-left:auto;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
@@ -148,6 +163,38 @@
   .gcard .gc-row b{color:var(--txt);font-weight:600;font-variant-numeric:tabular-nums}
   .gcard .gc-lean.up b{color:var(--bull)} .gcard .gc-lean.down b{color:var(--bear)}
   .gcard .gc-gsvg{width:110px;height:auto;display:block;margin:2px 0}
+  /* The gauge is a fixed 110px block, so the rest of that row was dead space.
+     The last whale print goes there: it is the one thing on the card that is
+     an EVENT rather than a level, which is why it gets its own box and its
+     own flash. */
+  .gcard .gc-mid{display:flex;align-items:center;gap:10px;margin:2px 0}
+  .gcard .gc-gcol{width:110px;flex:none}
+  .gcard .gc-emcap{margin-top:-2px;font-size:10px;line-height:1.4;text-align:center}
+  .gcard .gc-emcap .e1{font-size:11px;font-weight:700;color:var(--txt)}
+  .gcard .gc-emcap .e1.up{color:var(--bull)} .gcard .gc-emcap .e1.down{color:var(--bear)}
+  .gcard .gc-emcap .e2{color:var(--dim);font-variant-numeric:tabular-nums}
+  .gcard .gc-win b{display:inline-flex;align-items:center;gap:5px}
+  .gcard .gc-win .up{color:var(--bull)} .gcard .gc-win .down{color:var(--bear)}
+  .gcard .gc-win .w-none{color:var(--dim);font-weight:400}
+  .gcard .gc-win .w-tag{font-size:9px;letter-spacing:.4px;padding:1px 5px;border-radius:4px;font-weight:700}
+  .gcard .gc-win .w-tag.diverge{background:rgba(234,179,8,.22);color:var(--warn)}
+  .gcard .gc-win .w-tag.agree{background:var(--panel2);color:var(--dim)}
+  .gcard .gc-emcap .e-rare{display:inline-block;margin-left:3px;padding:0 4px;border-radius:4px;
+    background:rgba(234,179,8,.22);color:var(--warn);font-size:9px;letter-spacing:.4px}
+  .gcard .gc-nosig{width:110px;font-size:11px;color:var(--dim)}
+  .gcard .gc-whale{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;
+    padding:6px 9px;background:var(--panel2);font-size:11px;line-height:1.45;overflow:hidden}
+  .gcard .gc-whale .w-top{display:flex;justify-content:space-between;gap:6px;
+    color:var(--dim);font-size:10px;letter-spacing:.6px}
+  .gcard .gc-whale .w-mid{font-size:13px;font-weight:700;color:var(--txt);
+    font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gcard .gc-whale .w-sub{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gcard .gc-whale.bull{border-color:rgba(63,185,80,.45)}
+  .gcard .gc-whale.bull .w-mid{color:var(--bull)}
+  .gcard .gc-whale.bear{border-color:rgba(248,81,73,.45)}
+  .gcard .gc-whale.bear .w-mid{color:var(--bear)}
+  .gcard .gc-whale.empty{display:flex;align-items:center;justify-content:center;
+    border-style:dashed;color:var(--dim);min-height:46px}
   .support{text-align:center;padding:26px 12px 8px;margin-top:8px;border-top:1px solid var(--line)}
   .support a{display:inline-block;background:#ffdd00;color:#000;font-weight:600;
     padding:9px 20px;border-radius:8px;text-decoration:none;font-size:13px}
@@ -357,6 +404,92 @@ function selectTicker(sym){
 
 let LAST_GOOD = null;    // the most recent payload that actually carried tickers
 
+// ---- change flashing ----------------------------------------------------
+// Flash the cell whose value actually moved. Three rules make this honest:
+//
+//   1. Never flash a value seen for the first time, or the whole page lights
+//      up on load and every time you open a ticker you have not opened yet.
+//   2. Never flash when the payload has not changed. selectTicker() calls
+//      render(window.__last) -- the SAME payload -- so without this, merely
+//      switching tickers would flash every field on the page.
+//   3. Never flash an unchanged value. The local page polls every 4s but new
+//      data arrives every 15s, so three renders in four carry nothing new.
+const _flashSeen = new Map();   // "SYM:field" -> last value rendered
+let _flashTs = null;            // payload.ts of the last render
+let _flashLive = false;         // is THIS render carrying new data?
+
+function flashKey(sym, field){ return (sym || '?') + ':' + field; }
+
+function flashCell(el, key, val, numeric){
+  const prev = _flashSeen.get(key);
+  _flashSeen.set(key, val);
+  if(!el || !_flashLive) return;
+  if(prev === undefined || prev === val || val == null) return;
+  const cls = (numeric && typeof val === 'number' && typeof prev === 'number')
+    ? (val > prev ? 'flash-up' : 'flash-dn') : 'flash-ch';
+  el.classList.remove('flash-up', 'flash-dn', 'flash-ch');
+  void el.offsetWidth;          // restart the animation if one is still running
+  el.classList.add(cls);
+}
+
+// Same test, for markup built as a string (the grid rebuilds via innerHTML,
+// so there is no element to touch -- the class goes in at build time).
+function flashClass(key, val, numeric, forceCls){
+  const prev = _flashSeen.get(key);
+  _flashSeen.set(key, val);
+  if(!_flashLive || prev === undefined || prev === val || val == null) return '';
+  // forceCls: for things where the colour is not a numeric up/down. A whale
+  // print is the case -- what matters is BULLISH vs BEARISH, not whether a
+  // timestamp got bigger.
+  if(forceCls) return ' ' + forceCls;
+  return (numeric && typeof val === 'number' && typeof prev === 'number')
+    ? (val > prev ? ' flash-up' : ' flash-dn') : ' flash-ch';
+}
+
+// The most recent large print for one ticker, as a card-sized block.
+// day_large_prints is the scanner's own whale list, oldest first, so the last
+// entry is the newest. (display_print_min_usd is NOT a filter on it -- that
+// only thins the diamonds on the chart, and most entries sit below it.)
+function whaleBox(sym, t){
+  // display_print_min_usd is the per-ticker dollar bar the chart diamonds
+  // already use ($3M SPX, $1.5M QQQ, $200k USO). day_large_prints is the
+  // scanner's ADAPTIVE large-print list, which for a thin name like USO
+  // includes $24k prints -- large for USO, but not what "whale" should mean.
+  // Filtering here makes the label honest, at the cost of the box sometimes
+  // sitting empty on a quiet ticker. That is the right trade: an empty box
+  // says "nothing big today", which is itself information.
+  const minUsd = t.display_print_min_usd || 0;
+  const prints = (t.day_large_prints || []).filter(x => (x.premium || 0) >= minUsd);
+  const w = prints.length ? prints[prints.length - 1] : null;
+  const dir = w ? (w.direction || '').toUpperCase() : '';
+  const cls = dir === 'BULLISH' ? 'bull' : dir === 'BEARISH' ? 'bear' : '';
+  // Keyed on the print's OWN ts: the card re-renders every cycle, but this
+  // only changes when a new print actually lands -- so it flashes on the
+  // event, not on the redraw.
+  //
+  // Called BEFORE the empty-state return on purpose. A ticker with no prints
+  // yet has to record a baseline of '', or its FIRST print of the day reads
+  // as a first sighting and is skipped by the never-flash-a-new-key rule --
+  // and that is the print you would most want to catch. Verified: without
+  // this line AAPL, which had zero prints today, stayed dark when one landed.
+  const fl = flashClass(flashKey(sym, 'whale'), w ? w.ts : '', false,
+                        cls === 'bull' ? 'flash-up' : cls === 'bear' ? 'flash-dn' : 'flash-ch');
+  // Name the bar in the empty state, so a dark box reads as "nothing big
+  // enough yet" rather than "this panel is broken".
+  if(!w) return '<div class="gc-whale empty">'
+    + (minUsd ? 'no prints &ge; $' + money(minUsd) + ' yet' : 'no whale prints yet')
+    + '</div>';
+  const side = w.side === 'AT_ASK' ? 'ask' : w.side === 'AT_BID' ? 'bid' : '';
+  const sweep = (w.tags || []).includes('SWEEP_LIKE') ? ' · sweep' : '';
+  const bits = [dir.toLowerCase() || '--', side, (w.dte != null ? w.dte + 'DTE' : '')]
+    .filter(Boolean).join(' · ') + sweep;
+  return `<div class="gc-whale ${cls}${fl}">
+        <div class="w-top"><span>WHALE</span><span>${(w.ts || '').slice(11, 16)}</span></div>
+        <div class="w-mid">${(w.type || '').toUpperCase()} ${w.strike ?? '--'} &middot; $${money(w.premium || 0)}</div>
+        <div class="w-sub">${bits}</div>
+      </div>`;
+}
+
 function render(payload){
   // Outside 8:30-15:00 the scanner publishes a bare {"status":"market closed"}
   // with NO tickers. Rendering that threw the page back to the home grid (or
@@ -371,6 +504,12 @@ function render(payload){
     return;
   }
   if(payload && payload.tickers) LAST_GOOD = payload;
+
+  // Decide ONCE per render whether anything new arrived. Every flashCell /
+  // flashClass call below reads this.
+  const _ts = payload && payload.ts;
+  _flashLive = !!(_ts && _flashTs && _ts !== _flashTs);
+  _flashTs = _ts || _flashTs;
 
   // payload may be the legacy flat ticker-state, or {tickers:{SYM:state}, symbols:[...]}
   let syms = payload && payload.symbols;
@@ -400,6 +539,163 @@ function render(payload){
   restoreScroll();
 }
 
+// Bands MEASURED, not guessed. From 48 sessions of *_em_log.csv (2026-10-05
+// to 2026-12-09, 414 ticker-days), |close - open| / opening EM:
+//
+//     median 0.64   p75 1.13   p90 1.85   p95 2.42
+//     59% of ticker-days close >= 0.50 EM, 31% close >= 1.00 EM
+//
+// The first draft of this used 0.50 for "extended" and 1.00 for "beyond",
+// which would have lit up on 59% and 31% of ticker-days -- a flag that fires
+// three days in ten says nothing. Only the top decile is worth marking.
+//
+// Caveats this comment exists to carry: 48 days is ONE regime and includes
+// FOMC and earnings; and the 414 ticker-days are not independent (SPX/SPY/QQQ
+// move together), so the effective n is nearer 48. The median is stable at
+// that n, the p90 is not. Re-measure with scratch/em_usage.py when more
+// sessions accumulate.
+const EM_TYPICAL = 0.64;   // pooled median
+const EM_RARE = 1.85;      // pooled p90
+
+// ---- two-fact window readout --------------------------------------------
+// Price travel and large-print money over the SAME window, side by side,
+// deliberately NOT combined into one number.
+//
+// Why not combine: the lean score already blends 16 weighted components
+// (miner, flow, flow_tag, dealer_hedge, vwap, pace ...) into a single value,
+// and that value was measured on 1,085 fires over 77 ticker-days with no
+// forward expectancy. Summing is what destroys the information: on
+// 2026-12-09 SPX closed +55% of EM while large prints ran -$6.2M. A weighted
+// sum of those reads "neutral" and shows a limp needle. The disagreement was
+// the most distinctive thing about that hour.
+//
+// 60 minutes is MEASURED, not chosen for feel. Counting prints per window on
+// 2026-12-09: at 15 min only 3 of 9 tickers had any prints at all, at 30 min
+// 4 of 9, at 60 min 6 of 9 -- and the other 3 (AAPL 0, MSFT 1, AMZN 2) had
+// almost none all day, so no window rescues them. Past 60 the count stops
+// growing and the number just goes stale.
+//
+// AGREE/DIVERGE is an OBSERVATION, not a signal. Nothing here has been shown
+// to predict anything, and on this project's record it probably does not.
+const FLOW_WIN_MIN = 60;
+
+function windowFacts(t){
+  const open = (((t||{}).expected_move || {}).daily || {}).open || {};
+  const em = open.em;
+  const bars = t.own_bars || [];
+  if(!em || !(em > 0) || !bars.length || t.spot == null) return null;
+  const end = new Date(String(bars[bars.length-1].t).replace(' ', 'T'));
+  const cut = new Date(end.getTime() - FLOW_WIN_MIN * 60 * 1000);
+  let ref = bars[0];
+  for(let i = bars.length - 1; i >= 0; i--){
+    if(new Date(String(bars[i].t).replace(' ', 'T')) <= cut){ ref = bars[i]; break; }
+  }
+  const pv = (t.spot - ref.c) / em;
+  // Premium-weighted, so a cluster of tiny prints cannot outvote one real
+  // one. Uses the full adaptive large-print list, not the display-min subset
+  // the WHALE box shows -- flow wants breadth, the whale box wants size.
+  let net = 0, cnt = 0;
+  for(const pr of (t.day_large_prints || [])){
+    if(new Date(String(pr.ts).replace(' ', 'T')) > cut){
+      net += (pr.direction === 'BULLISH' ? 1 : -1) * (pr.premium || 0);
+      cnt++;
+    }
+  }
+  const pDir = pv > 0.02 ? 'up' : pv < -0.02 ? 'down' : 'flat';
+  const fDir = cnt === 0 ? null : net > 0 ? 'up' : net < 0 ? 'down' : null;
+  const state = (!cnt) ? 'none'
+    : (pDir === 'flat' || fDir === null) ? 'none'
+    : (pDir === fDir ? 'agree' : 'diverge');
+  return {pv, net, cnt, pDir, fDir, state};
+}
+
+function windowRow(sym, t){
+  const w = windowFacts(t);
+  if(!w) return '';
+  const col = d => d === 'up' ? 'up' : d === 'down' ? 'down' : '';
+  const price = `<span class="${col(w.pDir)}">${(w.pv*100 >= 0 ? '+' : '')}${(w.pv*100).toFixed(0)}% EM</span>`;
+  const flow = w.cnt
+    ? `<span class="${col(w.fDir)}">${(w.net >= 0 ? '+' : '-')}$${money(Math.abs(w.net))}</span>`
+    : '<span class="w-none">no prints</span>';
+  const tag = w.state === 'diverge' ? '<span class="w-tag diverge">DIVERGE</span>'
+            : w.state === 'agree' ? '<span class="w-tag agree">AGREE</span>' : '';
+  // Flash when the relationship CHANGES -- price and flow falling out of step
+  // is the event, not the numbers drifting.
+  const fl = flashClass(flashKey(sym, 'wstate'), w.state, false, 'flash-ch');
+  return `<div class="gc-row gc-win${fl}"><span>${FLOW_WIN_MIN}m price / flow</span>`
+       + `<b>${price} &middot; ${flow} ${tag}</b></div>`;
+}
+
+// ---- move budget --------------------------------------------------------
+// How much of the day's IMPLIED range has been spent, and which way.
+//
+//     ratio = (spot - session open) / expected move AS PRICED AT THE OPEN
+//
+// The denominator is deliberately expected_move.daily.open.em, NOT the live
+// daily em. The live one is a 0DTE straddle that decays toward zero all
+// session: on 2026-12-09 SPX's daily em went 63.0 at 08:30 -> 39 by 08:52 ->
+// 5.28 by 14:59. Dividing the day's +23.8pt move by the live value reads
+// "4.5x the expected move" at the close; dividing by the opening value reads
+// "38% of it". Only the second is a statement about the day.
+//
+// This is a READOUT, not a forecast. It says where today stands against what
+// the options market priced this morning. It makes no claim about what
+// happens next -- see MARKET_NOTES.md / the 2026-10-04 confirmation-gate
+// test for why the old fire-driven gauge could not make that claim either.
+function moveBudget(t){
+  const open = (((t||{}).expected_move || {}).daily || {}).open || {};
+  const anchor = open.anchor, em = open.em;
+  if(anchor == null || !em || !(em > 0) || t.spot == null) return null;
+  const move = t.spot - anchor;
+  const ratio = move / em;
+  // Rate over the last ~15 minutes, in the same units, so "extending" and
+  // "fading" are read off the same scale as the needle. own_bars are the
+  // scanner's own intraday bars; step back by TIME, not by index, so this
+  // does not silently break if the bar interval ever changes.
+  const bars = t.own_bars || [];
+  let rate = null;
+  if(bars.length > 1){
+    const end = new Date(String(bars[bars.length-1].t).replace(' ', 'T'));
+    for(let i = bars.length - 1; i >= 0; i--){
+      const bt = new Date(String(bars[i].t).replace(' ', 'T'));
+      if(end - bt >= 15 * 60 * 1000){ rate = (t.spot - bars[i].c) / em; break; }
+    }
+  }
+  return {
+    angle: Math.max(-1, Math.min(1, ratio)) * 90,
+    ratio, move, em, anchor, rate,
+    dir: move > 0 ? 'up' : move < 0 ? 'down' : 'flat',
+    pct: Math.round(Math.abs(ratio) * 100),
+    zone: Math.abs(ratio) >= EM_RARE ? 'rare'
+        : Math.abs(ratio) >= EM_TYPICAL ? 'typical' : 'quiet'
+  };
+}
+
+// The gauge plus its caption, as one fixed-width column.
+function gaugeBlock(t){
+  const mb = moveBudget(t);
+  if(!mb) return '<div class="gc-nosig">expected move n/a</div>';
+  const arrow = mb.dir === 'up' ? '&#9650;' : mb.dir === 'down' ? '&#9660;' : '&middot;';
+  const cls = mb.dir === 'up' ? 'up' : mb.dir === 'down' ? 'down' : '';
+  const rate = mb.rate == null ? ''
+    : (Math.abs(mb.rate) < 0.01 ? 'flat 15m'
+       : (mb.rate > 0 ? '+' : '') + (mb.rate * 100).toFixed(0) + '% 15m');
+  // Only the top decile gets a tag. Anything more often is wallpaper.
+  const tag = mb.zone === 'rare' ? ' <span class="e-rare">TOP 10%</span>' : '';
+  // Structural-only tickers used to be labelled here, in the slot the gauge
+  // now occupies. Keep that visible: the move budget works without the signal
+  // engine, but "no signal" and "no signal engine" are different facts.
+  const struct = t.signal_engine === false
+    ? '<div class="e2">structural only</div>' : '';
+  return gaugeMiniSVG(mb)
+    + `<div class="gc-emcap">
+         <div class="e1 ${cls}">${mb.pct}% of EM ${arrow}${tag}</div>
+         <div class="e2">${(mb.move >= 0 ? '+' : '') + mb.move.toFixed(2)} of &plusmn;${mb.em.toFixed(2)}</div>
+         <div class="e2">${rate}</div>
+         ${struct}
+       </div>`;
+}
+
 function gaugeMiniSVG(gg){
   if(!gg) return '';
   const a = 90 + Math.max(-90, Math.min(90, gg.angle||0));
@@ -417,14 +713,18 @@ function drawGrid(syms, tickers, payload){
   const g = $('grid');
   g.innerHTML = syms.map(sym=>{
     const t = tickers[sym] || {};
-    const gx = t.gex || {}, L = t.lean || {}, gg = t.gauge || {};
+    const gx = t.gex || {}, L = t.lean || {};
     const sc = L.score_smoothed!=null ? L.score_smoothed : L.score;
     const ldir = sc>0.5?'up':sc<-0.5?'down':'flat';
     const chg = (t.spot!=null && t.prev_spot) ? (t.spot - t.prev_spot) : null;
-    const sig = (L.signal||{});
-    const sd = sig.dir && sig.dir!=='none' ? sig.dir : 'none';
-    const sigTxt = sd==='none' ? 'NO SIGNAL'
-      : (sd==='up'?'▲ UP':'▼ DOWN') + ' · ' + (sig.kind||'').toUpperCase() + ' · ' + (sig.strength||'');
+    // The signal banner used to sit here: direction, kind, strength and the
+    // agree count. Removed 2026-12-09. Every field in it was measured null on
+    // 1,085 fires (2026-10-04): the baseline is 48-50% win / -0.089 pts at
+    // 15m, `continuation` was a gate whose CI spans zero, and `strong+agree`
+    // was the WORST of the six gates tested. It was the boldest element on
+    // the card and it was stating the least supported thing. The `last fire`
+    // row below keeps the honest version -- a record of what fired, with no
+    // verdict attached.
     const hist = t.signal_history || [];
     const lastFire = hist.length ? hist[hist.length-1] : null;
     const lastTxt = lastFire ? ('last fire ' + (lastFire.ts||'').slice(11,16) + ' ' + (lastFire.dir==='up'?'▲':'▼')) : 'no fires today';
@@ -433,15 +733,18 @@ function drawGrid(syms, tickers, payload){
     return `<div class="gcard" data-sym="${sym}">
       <div class="gc-top">
         <span class="gc-sym">${sym}</span>
-        <span class="gc-spot">${t.spot!=null? (+t.spot).toFixed(2):'--'}</span>
+        <span class="gc-spot${flashClass(flashKey(sym,'spot'), t.spot, true)}">${t.spot!=null? (+t.spot).toFixed(2):'--'}</span>
         ${chg!=null?`<span class="gc-chg ${chg>=0?'up':'down'}">${chg>=0?'+':''}${chg.toFixed(2)}</span>`:''}
         <span class="gc-rg ${rg}">${rg[0]}${gexNote}</span>
       </div>
-      <div class="gc-sig ${sd}">${sigTxt}${sig.agree!=null?` · ${Math.round(sig.agree*6)}/6`:''}</div>
-      ${t.signal_engine!==false ? gaugeMiniSVG(gg) : '<div style="font-size:11px;color:var(--dim);margin:6px 0">structural only</div>'}
+      <div class="gc-mid">
+        <div class="gc-gcol">${gaugeBlock(t)}</div>
+        ${whaleBox(sym, t)}
+      </div>
       <div class="gc-row gc-lean ${ldir}"><span>lean</span><b>${L.score!=null?(L.score>=0?'+':'')+L.score.toFixed(1):'--'}${sc!=null&&sc!==L.score?' → '+(sc>=0?'+':'')+(+sc).toFixed(1):''}</b></div>
-      <div class="gc-row"><span>net GEX</span><b>${gx.net_gex!=null?(gx.net_gex>=0?'+':'')+money(gx.net_gex):'--'}</b></div>
-      <div class="gc-row"><span>CW / PW / flip</span><b>${gx.call_wall??'--'} / ${gx.put_wall??'--'} / ${gx.zero_gamma?Math.round(gx.zero_gamma):'--'}</b></div>
+      <div class="gc-row"><span>net GEX</span><b class="${flashClass(flashKey(sym,'g_netgex'), gx.net_gex, true).trim()}">${gx.net_gex!=null?(gx.net_gex>=0?'+':'')+money(gx.net_gex):'--'}</b></div>
+      <div class="gc-row"><span>CW / PW / flip</span><b class="${flashClass(flashKey(sym,'g_walls'), `${gx.call_wall}/${gx.put_wall}/${gx.zero_gamma}`, false).trim()}">${gx.call_wall??'--'} / ${gx.put_wall??'--'} / ${gx.zero_gamma?Math.round(gx.zero_gamma):'--'}</b></div>
+      ${windowRow(sym, t)}
       <div class="gc-row"><span>${lastTxt}</span><b>${t.alerts_today!=null?t.alerts_today+' alerts':''}</b></div>
     </div>`;
   }).join('');
@@ -536,6 +839,10 @@ function renderTicker(s){
   const expTxt = (s.expiries && s.expiries.length)
     ? s.expiries.map(e=>e.slice(5)).join(' / ') : (s.expiration||'');
   $('spot').innerHTML = s.spot.toFixed(2) + '<small id="exp"> &nbsp;exp ' + expTxt + '</small>';
+  // SELECTED, not a field on s: the same payload holds every ticker, so the
+  // key has to say WHICH one these values belong to.
+  const _fk = (f) => flashKey(SELECTED, f);
+  flashCell($('spot'), _fk('spot'), s.spot, true);
   if (s.prev_spot){
     const d = s.spot - s.prev_spot;
     $('chg').textContent = (d>=0?'+':'') + d.toFixed(2) + ' (cycle)';
@@ -573,6 +880,15 @@ function renderTicker(s){
   $('pw').textContent = g.put_wall ?? '--';
   $('oicw').textContent = g.oi_call_wall ?? '--';
   $('oipw').textContent = g.oi_put_wall ?? '--';
+  // net GEX is tinted by direction; a wall MOVING is the event, not which way
+  // it went, so those get the neutral amber. Walls shift rarely -- when one
+  // does, it is the single most worth-noticing thing on the page.
+  flashCell($('netgex'), _fk('netgex'), g.net_gex, true);
+  flashCell($('zg'),     _fk('zg'),     g.zero_gamma, false);
+  flashCell($('cw'),     _fk('cw'),     g.call_wall, false);
+  flashCell($('pw'),     _fk('pw'),     g.put_wall, false);
+  flashCell($('oicw'),   _fk('oicw'),   g.oi_call_wall, false);
+  flashCell($('oipw'),   _fk('oipw'),   g.oi_put_wall, false);
 
   if (s.vix != null && s.vix > 0){
     const vc = s.vix_chg || 0;
