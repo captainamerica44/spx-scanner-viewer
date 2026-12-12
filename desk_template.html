@@ -3363,6 +3363,10 @@ function drawTmStrip(){
 /* ---------------------------------------------------------------------
    Long-horizon regime, bottom of the Market tab.
 
+   Five years of Robinhood daily closes, split-adjusted only --
+   longvr.json carries dividend_adjusted:false, and the caption
+   deliberately claims no more than "daily closes".
+
    Daily closes, so it does NOT follow the replay slider -- it is drawn
    once from longvr.json and left alone. The bars are CSS, the sparkline
    is an inline SVG: nothing here is a Plotly plot, so nothing has to be
@@ -4151,7 +4155,7 @@ function applyLive(delta){
    write the day the desk is currently showing.
 
    Only FOUR of the six files are date-scoped. bots.json (the paper-bot
-   ledger), extremes.json and longvr.json (ten years of daily closes) are
+   ledger), extremes.json and longvr.json (five years of daily closes) are
    the same whichever session you are looking at, so they are left alone --
    which is also why switching days does not disturb the Strategy Desk tab.
 
