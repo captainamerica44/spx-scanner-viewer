@@ -244,6 +244,19 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 
 
 .lnnone{color:#55606f;font-size:11.5px;margin-top:11px;line-height:1.5}
+.amb{color:#fbbf24;font-size:11px;margin:2px 0 7px;line-height:1.4}
+/* Seven columns do not fit a 375px phone. The gamma pair and the
+   century drop out below 560px -- the panel is OI walls by expiry,
+   so those are the first things that can go -- and the wrapper is
+   the belt and braces: whatever still overflows scrolls sideways
+   inside the card instead of spilling out of it. */
+.oidw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+@media(max-width:560px){
+  #oidte .emt .nar{display:none}
+  /* the six remaining columns still need ~30px back: the gutter
+     between them is what gives it, not the numbers. */
+  #oidte .emt td,#oidte .emt th{padding-right:4px;font-size:11px}
+}
 .emt{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:4px}
 .emt th{text-align:left;font-weight:600;color:#6b7482;font-size:10px;
   letter-spacing:.04em;text-transform:uppercase;padding:0 9px 6px 0;
@@ -510,7 +523,7 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
   <div class="grid" style="margin-bottom:12px">
     <div class="card c12">
       <h2>OI walls by expiry
-        <span class="sub">where today pins vs where the week does</span></h2>
+        <span class="sub" id="oidsub">where today pins vs where the week does</span></h2>
       <div id="oidte"></div>
     </div>
   </div>
@@ -2004,6 +2017,46 @@ function oiWalls(rows,spot,ck,pk){
   const pick=function(a,key){
     return (a.length?a:rows).reduce((m,r)=>r[key]>m[key]?r:m).k;};
   return [pick(ab,ck),pick(be,pk)];
+}
+
+/* Walls one expiry at a time, from the full chain.
+
+   oiByStrike collapses every expiry onto the strike; this keeps them apart,
+   because the whole point of the by-expiry panel is that today's pin and the
+   week's are different strikes. Same _walls rule inside each expiry, so a row
+   here is comparable to the scanner's own 0DTE row.
+
+   dte counts calendar days from the session on screen to the expiry, which is
+   what the scanner's owd rows count too. */
+function oiByExpiry(sym,spot,hhmm){
+  const d=OI.syms&&OI.syms[sym];
+  if(!d||!d.cells||!d.cells.length||!(spot>0))return null;
+  const date=OI.date||d.session;
+  const day=Date.parse(date+'T00:00:00Z');
+  const f=spot*spot*.01*100;
+  const per={};
+  for(let i=0;i<d.cells.length;i++){
+    const c=d.cells[i], e=d.exps[c[0]], k=d.strikes[c[1]];
+    const oic=c[2]||0, oip=c[3]||0, iv=c[4]||0;
+    if(oic+oip<=0)continue;  /* an empty cell cannot hold a wall */
+    const g=per[e]||(per[e]={exp:e,rows:[],oic:0,oip:0});
+    const r={k:k,oic:oic,oip:oip,cgex:0,pgex:0};
+    if(iv>0){
+      const bg=bsGamma(spot,k,oiYearFrac(e,date,hhmm),iv);
+      r.cgex=oic*bg*f; r.pgex=oip*bg*f;
+    }
+    g.rows.push(r); g.oic+=oic; g.oip+=oip;
+  }
+  return Object.keys(per).sort().map(function(e){
+    const g=per[e];
+    g.rows.sort((a,b)=>a.k-b.k);
+    const ow=oiWalls(g.rows,spot,'oic','oip');
+    const gw=oiWalls(g.rows,spot,'cgex','pgex');
+    const t=Date.parse(e+'T00:00:00Z');
+    return {exp:e, dte:(isNaN(t)||isNaN(day))?null:Math.round((t-day)/86400000),
+            cw:ow[0], pw:ow[1], gcw:gw[0], gpw:gw[1],
+            oic:g.oic, oip:g.oip, tot:g.oic+g.oip, n:g.rows.length};
+  });
 }
 
 /* What the amber note reads. Null when the book IS the session's own.
@@ -3753,20 +3806,73 @@ function drawPTiles(){
   el.innerHTML=h.join('');
 }
 
-/* ---- OI wall by DTE -----------------------------------------------------
-   The walls split by expiry: "0d:C7300/P7100;1d:C7200/P7100". A 0DTE wall
-   that sits away from the 4-day one is where today's pin is, as against
-   where the week's is. Drawn as a small table because three expiries on
-   the strike chart made it unreadable. */
+/* ---- OI wall by expiry --------------------------------------------------
+   A 0DTE wall that sits away from next Friday's is where today's pin is, as
+   against where the week's is. Drawn as a table because several expiries on
+   the strike chart made it unreadable.
+
+   Built from the full-chain snapshot (data/oi/), which carries every listed
+   expiry -- eleven for SPX, out past the February monthly. The scanner's own
+   owd field only ever held three (DTE 0, 3, 4), because the engine's window
+   is 0-2 DTE plus whatever lands inside it, and its 4-DTE row is sometimes
+   degenerate (SPX printed 7075/7075). The panel's whole premise is expiry
+   structure, so it reads the chain that has it.
+
+   The scanner's three rows are still the FALLBACK. Every session before
+   2026-12-11 has no snapshot, and three honest rows beat an empty card; the
+   sub line says which source is on screen so the two are never confused. */
 function drawOIDte(){
   const el=$('#oidte'); if(!el)return;
+  const sub=$('#oidsub');
   const p=opNow();
-  const w=p&&p.owd;
-  if(!w||!w.length){
-    el.innerHTML='<div class="lnnone">no OI-wall-by-expiry data for this'+
-      ' cycle</div>';
+  const d=OI.syms&&OI.syms[SYM];
+  const note=oiStaleNote(SYM);
+  const spot=(p&&p.s)||(d&&d.spot);
+  const rows=oiByExpiry(SYM,spot,p&&p.t);
+  const amb=note?'<div class="amb">'+note+'</div>':'';
+
+  if(rows&&rows.length){
+    const hv=rows.reduce((m,r)=>r.tot>m.tot?r:m);
+    if(sub)sub.textContent='the full chain \u00b7 '+rows.length+
+      ' expirations \u00b7 heaviest '+hv.exp;
+    el.innerHTML=amb+'<div class="oidw"><table class="emt"><thead><tr>'+
+      '<th>Expiry</th>'+
+      '<th class="n">DTE</th>'+
+      '<th class="n"><span class="nar">OI </span>call wall</th>'+
+      '<th class="n"><span class="nar">OI </span>put wall</th>'+
+      '<th class="n">width</th>'+
+      '<th class="n nar">gamma C/P</th><th class="n">contracts</th>'+
+      '</tr></thead><tbody>'+
+      rows.map(function(r){
+        const st=(r.cw!=null&&r.pw!=null&&r.cw<=r.pw);
+        return '<tr><td class="emh"'+(r===hv?' title="the heaviest expiry'+
+          ' in the book"':'')+'><span class="nar">'+r.exp.slice(0,5)+
+          '</span>'+r.exp.slice(5)+(r===hv?' \u25cf':'')+'</td>'+
+          '<td class="n dim">'+(r.dte!=null?r.dte:'--')+'</td>'+
+          '<td class="n" style="color:#fb7185">'+fmt(r.cw,0)+'</td>'+
+          '<td class="n" style="color:#5eead4">'+fmt(r.pw,0)+'</td>'+
+          '<td class="n dim"'+(st?' title="walls stacked at spot -- the'+
+          ' two tolerance bands overlap by 0.2%"':'')+'>'+
+          (r.cw!=null&&r.pw!=null?fmt(r.cw-r.pw,0)+(st?' \u2191':''):'--')+
+          '</td>'+
+          '<td class="n dim nar">'+fmt(r.gcw,0)+' / '+fmt(r.gpw,0)+'</td>'+
+          /* short form, exact count on hover: 3.9M fits a phone column and
+             the extra digits were never the point. */
+          '<td class="n dim" title="'+r.tot.toLocaleString()+' contracts'+
+          ' across '+r.n+' strikes">'+money(r.tot)+'</td></tr>';
+      }).join('')+'</tbody></table></div>';
     return;
   }
+
+  const w=p&&p.owd;
+  if(!w||!w.length){
+    if(sub)sub.textContent='';
+    el.innerHTML='<div class="lnnone">'+(note||'no OI-wall-by-expiry data'+
+      ' for this cycle')+'</div>';
+    return;
+  }
+  if(sub)sub.textContent="the scanner's 0-2 DTE window \u00b7 " +
+    w.length+' expirations \u00b7 no full-chain snapshot for this day';
   el.innerHTML='<table class="emt"><thead><tr><th>Expiry</th>'+
     '<th class="n">OI call wall</th><th class="n">OI put wall</th>'+
     '<th class="n">width</th></tr></thead><tbody>'+
