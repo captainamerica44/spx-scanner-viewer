@@ -1246,6 +1246,29 @@ function fitFrame(){
       fr.style.height = h + 'px';
       fr.setAttribute('height', h);
     }
+    /* Resizing the iframe is not enough. Streamlit sizes the CONTAINER div
+       from the height= argument it was given and never changes it again, so
+       the frame shrinks inside a box that stays at its declared height and
+       the page scrolls on past the end of the desk into blank app
+       background. Measured on the deployed app 2026-12-12: iframe 2828px
+       inside a 3000px stElementContainer, and far worse on a short tab.
+
+       Walk up a few levels and pin anything Streamlit labelled to the same
+       height. Guarded and bounded: if the test names change this stops
+       having an effect rather than breaking the page. */
+    let el = fr.parentElement;
+    for(let i = 0; i < 4 && el; i++){
+      const tid = (el.getAttribute && el.getAttribute('data-testid')) || '';
+      if(tid === 'stElementContainer' || tid === 'stIFrame'){
+        /* flex-basis, not just height: the container is an item in a flex
+           column and Streamlit gives it `flex: 0 0 <declared height>px`,
+           which wins over height outright. Setting height alone looked
+           correct in the inline style and changed nothing on screen. */
+        el.style.height = h + 'px';
+        el.style.flex = '0 0 ' + h + 'px';
+      }
+      el = el.parentElement;
+    }
   }catch(e){ /* cross-origin: leave the frame alone */ }
 }
 try{
