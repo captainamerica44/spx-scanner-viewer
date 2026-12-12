@@ -18,6 +18,15 @@ select:hover,button:hover{border-color:#36425a}
 .chip{font-size:10.5px;padding:3px 9px;border-radius:999px;letter-spacing:.07em;font-weight:700}
 .neg-reg{background:rgba(239,68,68,.17);color:#fca5a5;border:1px solid rgba(239,68,68,.32)}
 .pos-reg{background:rgba(34,197,94,.17);color:#86efac;border:1px solid rgba(34,197,94,.32)}
+/* The paper bots' running total, in the top bar so it is on every tab
+   rather than only on the Strategy Desk. Clickable: it goes there. */
+.pnl{display:flex;align-items:baseline;gap:7px;cursor:pointer;
+ padding:3px 10px;border-radius:8px;border:1px solid #232c3d;background:#111726}
+.pnl:hover{border-color:#36425a}
+.pnlk{font-size:9px;letter-spacing:.09em;color:#55606f;font-weight:700}
+.pnlv{font-size:15px;font-weight:650;letter-spacing:-.2px}
+.pnld{font-size:10.5px;font-weight:600}
+.up{color:#4ade80}.dn{color:#f87171}.flat{color:#6b7482}
 .stamp{margin-left:auto;font-size:11px;color:#3a4252}
 .stamp b{color:#5e6878;font-weight:500}
 /* the live price's own clock, which runs ahead of the build stamp */
@@ -443,6 +452,8 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
   <div class="chg mono" id="chg"></div>
   <div class="chip" id="reg">--</div>
   <div class="mono dim" id="vix"></div>
+  <div class="pnl mono" id="pnlchip" title="Combined realised P&amp;L across the
+ paper bots. Click for the Strategy Desk."></div>
   <div class="stamp mono">mockup &middot; <b id="stamp">--</b><span
     id="tickstamp" class="tickst"></span><span id="livedot"></span></div>
 </div>
@@ -4419,6 +4430,63 @@ function botStatus(b,now){
   return{k:'waiting',t:'WAITING',cls:'waiting'};
 }
 
+/* The running total, in the top bar.
+
+   All-time is every closed paper trade on every live card -- the same
+   figure the Strategy Desk foots to, so the two can never disagree. Today's
+   part is read AT THE REPLAY CLOCK like the cards are, counting a trade only
+   once it has actually closed, so scrubbing the slider walks the day's P&L
+   forward instead of showing the close from the open. */
+function drawPnlChip(){
+  const el=$('#pnlchip'); if(!el)return;
+  const live=BOTS.filter(b=>b.present);
+  const all=live.reduce((a,b)=>a+(b.pnl||0),0);
+  const now=(DAY[SYM]&&DAY[SYM].timeline[TI])?DAY[SYM].timeline[TI].t:'14:59';
+  const N=hm(now);
+  /* At the live edge the day is as far along as it gets, so trades whose
+     log rows carry no timestamp can be counted: they happened today, we
+     just cannot say when. Scrubbed back, they are left out, because
+     dropping an untimed trade onto an earlier clock would be look-ahead --
+     the same mistake the OI payload had. Either way the tooltip says how
+     many are untimed, so the headline is never quietly short.
+     OR/EMA filtered and QQQ put are the two writing rows this way. */
+  const edge=(TI>=((DAY[SYM]&&DAY[SYM].timeline||[]).length-1));
+  let day=0, n=0, open=0, untimed=0, uusd=0;
+  live.forEach(function(b){
+    (b.today||[]).forEach(function(t){
+      const i=t.in_ts?hm(t.in_ts.slice(11,16)):null;
+      const o=t.out_ts?hm(t.out_ts.slice(11,16)):null;
+      if(i==null){                          // no clock on this row
+        if(t.usd!=null){untimed++; uusd+=t.usd;
+          if(edge){day+=t.usd; n++;}}
+        return;
+      }
+      if(i>N)return;
+      if(o==null||o>N){open++;return;}      // still open at this clock
+      day+=(t.usd||0); n++;
+    });
+  });
+  const cls=v=>v>0?'up':(v<0?'dn':'flat');
+  const sgn=v=>(v>0?'+':v<0?'\u2212':'')+'$'+
+    Math.abs(Math.round(v)).toLocaleString();
+  el.innerHTML='<span class="pnlk">PAPER P&amp;L</span>'+
+    '<span class="pnlv '+cls(all)+'">'+sgn(all)+'</span>'+
+    '<span class="pnld '+cls(day)+'">'+
+      (n?sgn(day)+' today':(open?open+' open':'flat today'))+'</span>';
+  el.title=live.length+' live bots \u00b7 '+sgn(all)+' all time \u00b7 '+
+    (n?n+' closed today '+sgn(day):'nothing closed yet today')+
+    (open?' \u00b7 '+open+' still open':'')+
+    (untimed?' \u00b7 '+untimed+' trade'+(untimed>1?'s':'')+' today ('+
+      sgn(uusd)+') logged with no timestamp, '+
+      (edge?'counted here':'left out until the live edge'):'')+
+    ' \u00b7 read at '+now+'. Click for the Strategy Desk.';
+  el.onclick=function(){
+    const t=document.querySelector('.tab[data-p="desk"]');
+    if(t)t.click();
+    window.scrollTo({top:0,behavior:'smooth'});
+  };
+}
+
 function sparkPath(eq,w,h){
   if(!eq||eq.length<2)return'';
   const mn=Math.min.apply(null,[0].concat(eq)),mx=Math.max.apply(null,[0].concat(eq));
@@ -5035,7 +5103,7 @@ function render(){
   drawEdgeSwitch();drawMain();drawVol();drawBands();drawGauges();drawHeat();drawOIHeat();drawWallRuns();drawGrid();drawVOI();drawStren();drawToday();drawFlowBias();
   drawTmat();drawRegime();drawRgRow();drawRgVr();drawTmStrip();drawBots();
   drawTChips();drawGSay();drawEM();
-  drawPTiles();drawOIDte();drawThresh();
+  drawPTiles();drawOIDte();drawThresh();drawPnlChip();
   drawAllTickers();
   /* A full render redraws from day.json, which is a cycle behind the tick.
      Put the live price back on top -- applyTick is a no-op unless the
@@ -5090,7 +5158,7 @@ Promise.resolve(__PAYLOAD__).then(function(a){
     t.classList.add('on');
     showPage($('#p-'+t.dataset.p));};});
   $('#allprints').onchange=function(e){ALLPRINTS=e.target.checked?1:0;drawSess();};
-  buildLegend();drawBots();setSym('SPX');drawLongVr();
+  buildLegend();drawBots();drawPnlChip();setSym('SPX');drawLongVr();
   /* This page is rendered ONCE by streamlit_app.py and never rebuilt. Its
      feed fragment reruns on a timer and calls applyLive() with a ~16 KB
      delta -- the latest cycle, the tail of the bars, that cycle's
