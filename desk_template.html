@@ -158,19 +158,19 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 #regime .rgv{font-size:12px;color:#9aa5b5}
 #regime .rgsay{color:#9aa5b5;font-size:12.5px;line-height:1.55;margin:9px 2px 0}
 #regime .rgfoot{color:#55606f;font-size:10.5px;line-height:1.5;margin:7px 2px 0}
-/* Trend Matrix regime visuals: the 9-ticker strip, and the legend under the
-   Regime (VR) heatmap row. The legend's left margin matches the Plotly left
+/* Trend Matrix visuals: the 9-ticker verdict strip, and the legend under
+   the Regime (VR) heatmap row. The legend's left margin matches the Plotly left
    margin (52px) so it starts under the plot area, not under the y label. */
 #tmstrip{display:flex;flex-wrap:wrap;gap:6px;margin:0 2px 12px}
-.rgchip{background:#0b0f18;border:1px solid #1b2230;border-radius:7px;
+.tmchip{background:#0b0f18;border:1px solid #1b2230;border-radius:7px;
   padding:5px 10px;display:flex;align-items:baseline;gap:8px;cursor:pointer;
   font-size:11px;line-height:1.35}
-.rgchip:hover{border-color:#2a3344}
-.rgchip.on{border-color:#3b82f6;background:#101728}
-.rgchip .cs{font-weight:700;letter-spacing:.06em;color:#cdd5e0}
-.rgchip .cw{font-weight:650}
-.rgchip .cv{color:#6b7482;font-size:10.5px;font-variant-numeric:tabular-nums}
-.rgchip.nd{opacity:.45}
+.tmchip:hover{border-color:#2a3344}
+.tmchip.on{border-color:#3b82f6;background:#101728}
+.tmchip .cs{font-weight:700;letter-spacing:.06em;color:#cdd5e0}
+.tmchip .cw{font-weight:650}
+.tmchip .cv{color:#6b7482;font-size:10.5px;font-variant-numeric:tabular-nums}
+.tmchip.nd{opacity:.45}
 .rglg{display:flex;flex-wrap:wrap;gap:13px;margin:3px 0 0 52px;
   color:#55606f;font-size:10px;align-items:center}
 .rglg i{display:inline-block;width:9px;height:9px;border-radius:2px;
@@ -1230,6 +1230,18 @@ function tmAt(tl,i){
 }
 
 function tmWord(s){return s>=TM_EDGE?'Bull':s<=-TM_EDGE?'Bear':'Mixed';}
+/* The same verdict for ANOTHER symbol, at the replay time. tmAt() works on
+   an INDEX, not a clock, and every symbol has its own cycle count, so the
+   index has to be found per symbol -- opAt() returns the row and would lose
+   it. Never looks past the slider, so the strip agrees with the card. */
+function tmAtTime(sy,t){
+  const d=DAY[sy];
+  if(!d||!d.timeline||!d.timeline.length||t==null)return null;
+  const tl=d.timeline;
+  let i=-1;
+  for(let k=0;k<tl.length;k++){ if(tl[k].t<=t) i=k; else break; }
+  return i<0?null:tmAt(tl,i);
+}
 function tmCol(s){return s>=TM_EDGE?'#4ade80':s<=-TM_EDGE?'#f87171':'#94a3b8';}
 
 function fitFrame(){
@@ -1953,9 +1965,11 @@ function drawRegime(){
 }
 
 /* ---------------------------------------------------------------------
-   Regime visuals on the Trend Matrix tab: a 4th heatmap row, a VR line
-   chart, and the 9-ticker strip. All three read rgAt(), so none of them
-   can show a row later than the replay time.
+   Regime visuals on the Trend Matrix tab: a 4th heatmap row and a VR line
+   chart. Both read rgAt(), so neither can show a row later than the replay
+   time. The 9-ticker strip at the top of the tab used to be a third reader
+   here; it moved to the tab's own verdict on 2026-12-12 and now reads
+   tmAtTime().
 
    The regime row is its OWN heatmap, not a 4th row bolted onto the vote
    matrix. The votes are a continuous -1..+1 scale; regime is four named
@@ -2108,7 +2122,7 @@ function drawRgVr(){
   if(sub)sub.textContent=cur.t+' · band 1 ± 1.5 SE';
 }
 
-/* --- 9-ticker strip ---------------------------------------------------- */
+/* --- 9-ticker strip, used by the chips above the ticker selector ------- */
 /* =====================================================================
    The engine OPINION panels: signal banner, lean meter + reasons,
    ticker chips, gamma sentence.
@@ -2746,31 +2760,48 @@ function drawTChips(){
 }
 
 
-function drawRgStrip(){
+/* The strip across the top of the Trend Matrix tab.
+
+   It used to quote the variance-ratio regime -- "Random 0.91" -- which is
+   the Regime (VR) panel's number further down the same tab, not this tab's
+   headline. Nine copies of a secondary statistic above the thing it was not
+   measuring. From 2026-12-12 it carries the TAB'S OWN verdict instead, so
+   the strip answers the question the tab is asking.
+
+   tmWord and tmCol are the Verdict card's own, deliberately: one scorer,
+   one set of words, one set of colours. The strip and the card cannot drift
+   into disagreeing about the same symbol at the same minute. */
+function drawTmStrip(){
   const el=$('#tmstrip'); if(!el)return;
   const now=rgNow();
   el.innerHTML=Object.keys(DAY).map(function(sy){
-    const lk=rgLook(sy);
     const on=(sy===SYM)?' on':'';
-    if(!lk.t)return '<div class="rgchip nd'+on+'" data-sym="'+sy+'" title="'+
-      lk.why+'"><span class="cs">'+sy+'</span>'+
-      '<span class="cw" style="color:#55606f">No data</span></div>';
-    const cur=rgAt(lk.t,now),k=(cur&&cur.state)||'warming';
-    return '<div class="rgchip'+on+'" data-sym="'+sy+'">'+
+    const v=tmAtTime(sy,now);
+    if(!v)return '<div class="tmchip nd'+on+'" data-sym="'+sy+'" '+
+      'title="no cycles for '+sy+' at this time yet">'+
       '<span class="cs">'+sy+'</span>'+
-      '<span class="cw" style="color:'+(RGCOL[k]||'#9aa5b5')+'">'+
-      (RGWORD[k]||'--')+'</span>'+
-      '<span class="cv">'+((cur&&cur.vr!=null)?fmt(cur.vr,2):'--')+
+      '<span class="cw" style="color:#55606f">No data</span></div>';
+    const dirw=(x,up,dn)=>x>0?up:x<0?dn:'flat';
+    const tip=sy+' \u00b7 price '+dirw(v.p,'higher','lower')+
+      ', net GEX '+dirw(v.g,'rising','falling')+
+      ', net DEX '+dirw(v.d,'rising','deepening')+
+      ' \u00b7 '+v.mins+' min to '+v.to;
+    return '<div class="tmchip'+on+'" data-sym="'+sy+'" title="'+
+      tip.replace(/"/g,'&quot;')+'">'+
+      '<span class="cs">'+sy+'</span>'+
+      '<span class="cw" style="color:'+tmCol(v.score)+'">'+
+      tmWord(v.score)+'</span>'+
+      '<span class="cv">'+(v.score>=0?'+':'')+v.score.toFixed(2)+
       '</span></div>';
   }).join('');
-  el.querySelectorAll('.rgchip').forEach(function(c){
+  el.querySelectorAll('.tmchip').forEach(function(c){
     c.onclick=function(){
       const sy=c.dataset.sym;
       if(!sy||!DAY[sy]||sy===SYM)return;
       /* setSym is the selector's own logic, and it jumps to the latest
-         cycle. The chip quotes a VR AT THE REPLAY TIME, so put the slider
-         back where it was -- otherwise clicking what you just compared
-         throws the comparison away. */
+         cycle. The chip quotes a verdict AT THE REPLAY TIME, so put the
+         slider back where it was -- otherwise clicking what you just
+         compared throws the comparison away. */
       const keep=TI;
       setSym(sy);
       if(keep<DAY[sy].timeline.length&&keep!==TI){
@@ -3590,7 +3621,7 @@ function render(){
   $('#tolive').textContent=d.partial?'Jump to latest':'Jump to close';
   $('#tlab').textContent=p.t;
   drawMain();drawGauges();drawHeat();drawGrid();drawVOI();drawStren();drawToday();
-  drawTmat();drawRegime();drawRgRow();drawRgVr();drawRgStrip();drawBots();
+  drawTmat();drawRegime();drawRgRow();drawRgVr();drawTmStrip();drawBots();
   drawTChips();drawGSay();drawEM();
   drawPTiles();drawOIDte();drawThresh();
   drawAllTickers();
