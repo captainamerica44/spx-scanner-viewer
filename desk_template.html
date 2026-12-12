@@ -737,7 +737,7 @@ const LEGEND=[['walls','walls','#f87171'],['magnet','magnet','#fcd34d'],
               ['flip','flip','#a78bfa'],['or15','15m OR','#38bdf8'],
               ['dem','daily EM','#4ade80'],
               ['wem','weekly EM','#e879f9'],['vwas','VWAS','#94a3b8'],
-              ['bubbles','flow bubbles','#64748b'],
+              ['bubbles','flow prints','#22c55e'],
               ['vwap','VWAP','#2dd4bf'],
               ['vwband','VWAP \u00b11\u03c3/2\u03c3','#38bdf8'],
               ['va','value area 14d','#fb923c'],
@@ -925,7 +925,13 @@ function drawVol(){
     'tape \u2014 read the SHAPE, not the share count.';
 }
 
+/* Tallest stacked print bar of the current draw, in $M. Set while the bars
+   are built and read when the layout is assembled a few hundred lines later,
+   which is the only reason it is not a local. */
+let YPR=0;
+
 function drawMain(){
+  YPR=0;
   const d=DAY[SYM], tl=d.timeline, p=tl[TI], bars=d.bars;
   const cut=bars.findIndex(b=>b.t>p.t);
   const bb=cut<0?bars:bars.slice(0,cut);
@@ -1246,15 +1252,66 @@ function drawMain(){
     });
 
   const pr=(d.prints||[]).filter(x=>x.t<=p.t);
+  /* ---- whale prints, as bars at the foot of the chart ----------------------
+     These were bubbles until 2026-12-12: one marker per print, placed at its
+     STRIKE, sized by premium. Two things were wrong with that.
+
+     The strike placement put every print directly over the candles, which is
+     the one part of the chart you cannot afford to cover, to show a number
+     that is already on the right-hand GEX bars and in the hover. And the
+     colour was the CONTRACT, not the trade: green for a call, red for a put.
+     A call SOLD is bearish and a put SOLD is bullish, so across the nine
+     tickers on 2026-12-11, 131 of 540 bubbles -- 24% -- were coloured against
+     their own direction. An SPX call sold at the bid for $1.9m drew green.
+
+     Now: a volume-style bar at each minute, pinned to the bottom of the pane,
+     height for premium, coloured by `dir`, which is the engine's own read of
+     who was the aggressor. Nothing is drawn over price.
+
+     Stacked, not overlaid. Seven minutes on 2026-12-11 SPX hold prints in
+     both directions, and one bar per minute would have hidden whichever drew
+     second -- which is exactly the minute worth seeing.
+
+     NEUTRAL is its own grey segment rather than dropped or forced to a side.
+     It is 89 of 540 prints: MID fills, where the trade sat between bid and
+     ask and names no aggressor. Calling those bullish or bearish would be
+     inventing the most interesting part. */
   if(pr.length&&LAYERS.bubbles){
-    const mx=Math.max.apply(null,pr.map(x=>x.p));
-    tr.push({type:'scatter',mode:'markers',x:pr.map(x=>DT(x.t)),y:pr.map(x=>x.k),
-      marker:{size:pr.map(x=>8+30*Math.sqrt(x.p/mx)),
-        color:pr.map(x=>x.ty==='call'?'rgba(74,222,128,.40)':'rgba(248,113,113,.40)'),
-        line:{width:1,color:pr.map(x=>x.ty==='call'?'#4ade80':'#f87171')}},
-      text:pr.map(x=>x.ty.toUpperCase()+' '+x.k+'  $'+(x.p/1e6).toFixed(2)+'M  '+
-        x.side.replace('AT_','')+'  '+x.dte+'DTE'),
-      hoverinfo:'text',name:''});
+    const by={};
+    pr.forEach(function(x){
+      const e=by[x.t]||(by[x.t]={b:0,r:0,n:0,c:0});
+      e[x.dir==='BULLISH'?'b':x.dir==='BEARISH'?'r':'n']+=x.p;
+      e.c++;});
+    const mins=Object.keys(by).sort();
+    /* The tallest bar uses about a fifth of the pane. Scaling to the pane
+       instead of to a fixed height keeps the lane the same depth whether the
+       day's biggest print is $300k or $5m -- it is a RELATIVE read, and an
+       absolute one would be a flat line on a quiet day. */
+    const top=Math.max.apply(null,mins.map(t=>by[t].b+by[t].r+by[t].n))||1;
+    const W=3*60000;
+    [['b','#22c55e','bullish'],['n','#64748b','neutral'],
+     ['r','#ef4444','bearish']].forEach(function(L){
+      const ys=mins.map(t=>by[t][L[0]]/1e6);
+      if(!ys.some(v=>v>0))return;
+      tr.push({type:'bar',x:mins.map(DT),y:ys,yaxis:'y3',width:W,
+        marker:{color:L[1],line:{width:0}},name:'',
+        customdata:mins.map(t=>[t,by[t].c]),
+        hovertemplate:'%{customdata[0]} \u00b7 '+L[2]+
+          ' $%{y:.2f}M<br>%{customdata[1]} print(s) this minute<extra></extra>'});
+    });
+    YPR=top/1e6;
+    /* Says what the lane is and what its colours mean. Pinned just above the
+       lane's ceiling in PAPER units -- 1/5.2 of the pane, the same divisor
+       yaxis3's range uses -- so it stays put whether the day's biggest print
+       is $300k or $5m, which a y3 coordinate would not. */
+    anns.push({xref:'paper',x:0.004,xanchor:'left',
+      yref:'paper',y:0.205,yanchor:'bottom',
+      text:'whale prints $M \u00b7 <span style="color:#22c55e">bullish</span>'+
+        ' / <span style="color:#64748b">neutral</span>'+
+        ' / <span style="color:#ef4444">bearish</span>',
+      showarrow:false,
+      font:{size:8,color:'#5b6676',family:'ui-sans-serif'},
+      bgcolor:'rgba(7,9,14,.72)',borderpad:1});
   }
 
   const sn=d.strikes_now||[];
@@ -1291,6 +1348,12 @@ function drawMain(){
     xaxis2:Object.assign({},AX,{domain:[.835,1],zeroline:true,
       title:{text:'net GEX $M',font:{size:9,color:'#4b5565'}}}),
     yaxis:Object.assign({},AX,{side:'left',range:[YLO,YHI]}),
+    /* Invisible axis the print bars hang from. It shares the price pane but
+       has its own scale, and the range is set to ~5x the tallest bar so the
+       lane occupies the bottom fifth and leaves price alone. */
+    yaxis3:{overlaying:'y',range:[0,(YPR||1)*5.2],showgrid:false,
+      zeroline:false,showticklabels:false,fixedrange:true},
+    barmode:'stack',
     margin:{l:52,r:104,t:6,b:volOn(d)?6:28}}),CFG);
 
   /* The bar size is now per day: 1-minute where <sym>_bars_1m.csv has the
