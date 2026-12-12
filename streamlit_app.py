@@ -44,23 +44,43 @@ problems.
 
 TWO PAGES, ONE APP (2026-12-11)
 
-The default page is now walldesk's -- phone_template.html, fed by
-walldesk_phone.json, a ~150 KB slim file the walldesk server writes into the
-same Drive folder every rebuild. The old dashboard page is still here and
-still works: open it with ?view=old. Nothing about it changed, and its
-template and its state.json feed are untouched, so it is a one-click fallback
-if the new page misbehaves on a Monday morning.
+The default page is walldesk -- the WHOLE desk, every tab, generated from
+walldesk/app/index.html by walldesk/viewer/make_desk_template.py. Not a
+selection and not a rewrite: the same page, so it cannot show different
+numbers from the one on the home PC.
+
+The old dashboard is still here, unchanged, at ?view=old. Its template and
+its state.json feed are untouched, so it stays the one-click fallback.
+
+HOW THE DESK IS FED, AND WHY IT IS TWO FILES
+
+The desk is ~2.6 MB, mostly the per-cycle gamma grids and VOI that make the
+replay slider work. That is fine to send once and absurd to send every 72
+seconds -- re-pushing it on a timer would be ~135 MB an hour down to the
+reader's browser. So walldesk publishes two files:
+
+    walldesk_desk.json   the whole desk, rewritten every ~6 minutes
+    walldesk_live.json   ~16 KB -- the latest cycle, the tail of the bars
+                         and that cycle's expected-move quotes
+
+This app fetches the big one ONCE, renders the page, and then the feed
+fragment pushes only the small one, which the page merges with its own
+applyLive(). So the chart, chips, tiles, expected move, OI walls, gauges and
+caption all move; the heavy tabs (whale prints, heat map, gamma grid, VOI,
+the alerts feed, the bot desk) are current as of the last full load and
+refresh when the page is reloaded.
 
 Each page has its own Drive file and therefore its own secret. If
-WALLDESK_PHONE_URL is not set, the app falls back to the old page and says
+WALLDESK_DESK_URL is not set, the app falls back to the old page and says
 why, so a half-finished setup shows the working screen rather than an error.
 
 Secrets required (this app's Settings -> Secrets on Streamlit Cloud):
     DRIVE_STATE_URL    = "https://drive.google.com/uc?export=download&id=<FILE_ID>"
-    WALLDESK_PHONE_URL = "https://drive.google.com/uc?export=download&id=<FILE_ID>"
+    WALLDESK_DESK_URL  = "https://drive.google.com/uc?export=download&id=<FILE_ID>"
+    WALLDESK_LIVE_URL  = "https://drive.google.com/uc?export=download&id=<FILE_ID>"
 
-The second <FILE_ID> comes from the Drive share link for walldesk_phone.json,
-the same way the first one did.
+The second and third <FILE_ID> come from the Drive share links for
+walldesk_desk.json and walldesk_live.json, the same way the first one did.
 
 <FILE_ID> comes from the Drive share link for state.json once the scanner has
 created it (Share -> Anyone with the link -> Viewer -> copy link -- the ID is
@@ -79,10 +99,10 @@ st.set_page_config(page_title="SPX Scanner", layout="wide")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_PATH = os.path.join(HERE, "dashboard_template.html")
-PHONE_TEMPLATE_PATH = os.path.join(HERE, "phone_template.html")
+DESK_TEMPLATE_PATH = os.path.join(HERE, "desk_template.html")
 REFRESH_SECONDS = 15
 DASHBOARD_HEIGHT = 2400        # initial only; the page resizes its own frame
-PHONE_HEIGHT = 1700            # ditto, for the shorter phone page
+DESK_HEIGHT = 3000             # ditto; the desk's Market tab is taller
 
 
 def _secret(name: str) -> str | None:
@@ -118,11 +138,14 @@ def _js_payload(data: dict) -> str:
 # page, unless its own secret is missing -- in which case fall back rather
 # than show an error, because the old page still works perfectly.
 WANT_OLD = st.query_params.get("view") == "old"
-PHONE_URL = _secret("WALLDESK_PHONE_URL")
-USE_PHONE = (not WANT_OLD) and bool(PHONE_URL) and os.path.isfile(PHONE_TEMPLATE_PATH)
-FELL_BACK = (not WANT_OLD) and not USE_PHONE
+DESK_URL = _secret("WALLDESK_DESK_URL")
+LIVE_URL = _secret("WALLDESK_LIVE_URL") or DESK_URL
+USE_DESK = (not WANT_OLD) and bool(DESK_URL) and os.path.isfile(DESK_TEMPLATE_PATH)
+FELL_BACK = (not WANT_OLD) and not USE_DESK
 
-src = PHONE_URL if USE_PHONE else _source()
+# The full desk is fetched once for the initial render; the feed fragment
+# below polls the small file instead.
+src = DESK_URL if USE_DESK else _source()
 if not src:
     st.error("DRIVE_STATE_URL isn't set yet. Add it under this app's Settings -> Secrets.")
     st.stop()
@@ -148,11 +171,11 @@ st.markdown("""<style>
 </style>""", unsafe_allow_html=True)
 
 if FELL_BACK:
-    st.caption("Showing the previous dashboard: WALLDESK_PHONE_URL isn't set "
-               "yet (or phone_template.html is missing).")
+    st.caption("Showing the previous dashboard: WALLDESK_DESK_URL isn't set "
+               "yet (or desk_template.html is missing).")
 
 # ---- the dashboard itself: drawn once, then never re-rendered --------------
-with open(PHONE_TEMPLATE_PATH if USE_PHONE else TEMPLATE_PATH,
+with open(DESK_TEMPLATE_PATH if USE_DESK else TEMPLATE_PATH,
           encoding="utf-8") as fh:
     template = fh.read()
 # DASHBOARD_HEIGHT is only the starting size. The page measures its own
@@ -160,7 +183,7 @@ with open(PHONE_TEMPLATE_PATH if USE_PHONE else TEMPLATE_PATH,
 # so there is no inner scrollbar and the phone scrolls the page itself --
 # one scroller, not two nested ones.
 st.iframe(template.replace("__PAYLOAD__", _js_payload(first)),
-          height=PHONE_HEIGHT if USE_PHONE else DASHBOARD_HEIGHT)
+          height=DESK_HEIGHT if USE_DESK else DASHBOARD_HEIGHT)
 
 
 # ---- the feed: the only thing that reruns ---------------------------------
@@ -173,12 +196,15 @@ def _feed():
     while the dashboard's document, and everything the reader was doing in
     it, stays exactly as it was.
     """
+    # The desk is fed the SMALL file here, never the 2.6 MB one: the big
+    # one was already sent with the initial render and nothing in it changes
+    # minute to minute except the current cycle, which is what this carries.
     try:
-        data = _load(src)
+        data = _load(LIVE_URL if USE_DESK else src)
     except Exception as e:                                # noqa: BLE001
-        # A failed poll is not worth tearing the page down for: the dashboard
+        # A failed poll is not worth tearing the page down for: the page
         # keeps showing the last good state and marks itself stale on its own.
-        st.iframe(f"<script>console.warn('viewer: state fetch failed: "
+        st.iframe(f"<script>console.warn('viewer: feed fetch failed: "
                   f"{type(e).__name__}');</script>", height=1)
         return
 
@@ -194,7 +220,11 @@ def _feed():
     try{{
       for(const f of window.parent.document.querySelectorAll('iframe')){{
         const w = f.contentWindow;
-        if(w && typeof w.applyState === 'function'){{ w.applyState(payload); return; }}
+        if(!w) continue;
+        // The desk merges a delta with applyLive(); the old dashboard takes
+        // a whole state with applyState(). Whichever the page exposes.
+        if(typeof w.applyLive === 'function'){{ w.applyLive(payload); return; }}
+        if(typeof w.applyState === 'function'){{ w.applyState(payload); return; }}
       }}
     }}catch(e){{ /* dashboard not up yet */ }}
     if(++tries < 40) setTimeout(push, 250);        // ~10s of grace on first load
@@ -219,13 +249,16 @@ def _pine():
 
     st.code supplies the copy button itself.
     """
+    # Only the old dashboard's state.json carries a Pine overlay. Return
+    # BEFORE the fetch on the desk: src is the 2.6 MB desk file there, and
+    # pulling it again on every rerun of this fragment -- to look for a key
+    # that is not in it -- would be the most expensive no-op in the app.
+    if USE_DESK:
+        return
     try:
         data = _load(src)
     except Exception:                                     # noqa: BLE001
         return
-    # walldesk's slim file carries no Pine overlay -- it is a copy-paste
-    # target for TradingView on a desktop, not something anyone uses from a
-    # phone. It is still on the old page, which still has it in its feed.
     pine = (data.get("pine") or {}).get("SPX")
     if not pine:
         return                                            # scanner is older, or it failed

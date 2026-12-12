@@ -1,0 +1,3651 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>walldesk</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="claude:search" content="A dark-themed options dashboard for one trading session. A time slider replays the day while a candlestick chart shows price with gamma walls, opening ranges and expected-move bands, next to gauges, a strike-by-time heatmap and a credit grid. Other tabs list large option prints and a desk of automated strategies. Resembles a market-maker gamma exposure terminal or an options flow dashboard.">
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07090e;color:#d7dce5;
+ font:13px/1.45 ui-sans-serif,system-ui,'Segoe UI',sans-serif}
+.mono{font-family:ui-monospace,'Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums}
+.wrap{max-width:1560px;margin:0 auto;padding:12px 14px 40px}
+.topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:4px 2px 12px}
+select,button{font:inherit;color:#d7dce5;background:#151b27;border:1px solid #232c3d;
+ border-radius:7px;padding:6px 10px;cursor:pointer}
+select:hover,button:hover{border-color:#36425a}
+.tkr{font-size:15px;font-weight:650;letter-spacing:.04em;padding:7px 12px}
+.spot{font-size:29px;font-weight:650;letter-spacing:-.6px}
+.chg{font-size:13px;font-weight:600}
+.chip{font-size:10.5px;padding:3px 9px;border-radius:999px;letter-spacing:.07em;font-weight:700}
+.neg-reg{background:rgba(239,68,68,.17);color:#fca5a5;border:1px solid rgba(239,68,68,.32)}
+.pos-reg{background:rgba(34,197,94,.17);color:#86efac;border:1px solid rgba(34,197,94,.32)}
+.stamp{margin-left:auto;font-size:11px;color:#3a4252}
+.stamp b{color:#5e6878;font-weight:500}
+/* the live price's own clock, which runs ahead of the build stamp */
+.tickst{margin-left:9px;color:#2dd4bf;font-size:10px;opacity:.85}
+.tabs{display:flex;gap:4px;border-bottom:1px solid #1b2230;margin:0 2px 14px}
+.tab{padding:9px 18px;border:none;background:none;border-radius:0;color:#5e6878;
+ font-weight:600;font-size:12.5px;letter-spacing:.04em;border-bottom:2px solid transparent}
+.tab:hover{color:#8b95a7}
+.tab.on{color:#e8edf5;border-bottom-color:#60a5fa}
+.page{display:none}.page.on{display:block}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(12,1fr)}
+.card{background:#0f1420;border:1px solid #1b2230;border-radius:10px;padding:12px 13px;min-width:0}
+.c4{grid-column:span 4}.c5{grid-column:span 5}.c7{grid-column:span 7}
+.c8{grid-column:span 8}.c12{grid-column:span 12}
+.tmv{font:700 30px ui-sans-serif;margin:2px 0 2px}
+.tmrow{display:flex;justify-content:space-between;gap:10px;padding:7px 0;
+ border-top:1px solid #161c27;font-size:11.5px}
+.tmrow b{display:block;font-size:12px}
+.tmk{color:#7b8698}.tmnum{color:#8b949e;font-size:10.5px;
+ font-variant-numeric:tabular-nums}
+h2{font-size:10.5px;letter-spacing:.14em;color:#6b7687;margin:0 0 9px;font-weight:700;
+ text-transform:uppercase;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.bfilter{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}
+.bfilter button{background:#0b0e15;border:1px solid #1b2230;color:#8a94a4;
+  font:inherit;font-size:10.5px;padding:5px 11px;border-radius:4px;cursor:pointer;
+  letter-spacing:.03em}
+.bfilter button:hover{color:#dbe3ef;border-color:#2a3550}
+.bfilter button.on{background:#16203a;border-color:#3b82f6;color:#dbe3ef}
+.bfilter button .ct{color:#55606f;margin-left:5px;font-size:9.5px}
+
+.bot{border-left:3px solid transparent;cursor:pointer;transition:border-color .2s}
+.bot.st-open{border-left-color:#3b82f6}
+.bot.st-win{border-left-color:#4ade80}
+.bot.st-loss{border-left-color:#f87171}
+.bot.st-problem{border-left-color:#f59e0b}
+.bot.flash{animation:flash 1.1s ease-in-out infinite}
+@keyframes flash{0%,100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}
+  50%{box-shadow:0 0 0 3px rgba(74,222,128,.32)}}
+.bot.xopen{grid-column:1/-1;cursor:default}
+
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:8.5px;
+  padding:2px 6px;border-radius:3px;letter-spacing:.07em;font-weight:600;
+  vertical-align:middle;margin-left:6px}
+.badge.open{background:rgba(59,130,246,.16);color:#93c5fd}
+.badge.traded{background:rgba(74,222,128,.14);color:#86efac}
+.badge.tradedl{background:rgba(248,113,113,.14);color:#fca5a5}
+.badge.waiting{background:#141a26;color:#6b7686}
+.badge.problem{background:rgba(245,158,11,.16);color:#fcd34d}
+.badge .dot{width:5px;height:5px;border-radius:50%;background:currentColor}
+.badge.open .dot{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.nbadge{font-family:ui-monospace,Consolas,monospace;font-size:9px;color:#8a94a4;
+  background:#141a26;border-radius:3px;padding:2px 5px;margin-left:6px}
+.early{font-size:8.5px;color:#f59e0b;letter-spacing:.06em;margin-left:5px}
+
+.bx{grid-column:1/-1;padding:4px 2px 2px;display:grid;
+  grid-template-columns:1.15fr .85fr;gap:16px}
+.bx h4{margin:0 0 6px;font-size:9.5px;letter-spacing:.09em;color:#4b5565;
+  text-transform:uppercase;font-weight:600}
+.bx .desc{font-size:11.5px;line-height:1.65;color:#aeb8c6;margin-bottom:12px}
+.bx pre{background:#080b11;border:1px solid #141a26;border-radius:4px;
+  padding:9px 11px;font-size:10px;line-height:1.5;color:#9aa5b5;overflow:auto;
+  max-height:260px;white-space:pre-wrap;margin:0 0 12px}
+.bx table{font-size:10px}
+.bx .nf{color:#f59e0b;font-style:italic}
+.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stat div{background:#0b0e15;border:1px solid #141a26;border-radius:4px;padding:7px 9px}
+.stat .f{font-size:8.5px;color:#4b5565;text-transform:uppercase;letter-spacing:.06em}
+.stat .v{font-size:14px;font-family:ui-monospace,Consolas,monospace;margin-top:2px}
+.evrow{display:flex;gap:8px;font-size:10px;padding:3px 0;border-bottom:1px solid #121724}
+.evrow .et{color:#6b7686;font-family:ui-monospace,Consolas,monospace;flex:0 0 42px}
+.evrow .ea{flex:0 0 58px;font-weight:600}
+.evrow .ew{color:#8a94a4;flex:1}
+tr.prow{cursor:pointer}
+tr.prow:hover td{background:#121724}
+tr.prow.open td{background:#16203a;border-bottom-color:#2a3550}
+tr.prow .caret{display:inline-block;width:9px;color:#55606f;font-size:8px}
+tr.prow.open .caret{color:#60a5fa}
+td.exp{background:#0b0f18;padding:0 !important}
+.pdet{padding:12px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));
+  gap:10px 18px}
+.pdet .f{font-size:9px;color:#4b5565;text-transform:uppercase;letter-spacing:.06em}
+.pdet .v{font-size:12px;color:#dbe3ef;font-family:ui-monospace,Consolas,monospace;
+  margin-top:2px}
+.pdet .v small{font-family:ui-sans-serif;color:#6b7686;font-size:9.5px}
+.verdict{grid-column:1/-1;padding:8px 10px;border-radius:4px;font-size:11.5px;
+  line-height:1.55;border:1px solid}
+.verdict.bull{background:rgba(74,222,128,.07);border-color:rgba(74,222,128,.3);color:#b6f0c9}
+.verdict.bear{background:rgba(248,113,113,.07);border-color:rgba(248,113,113,.3);color:#f6c2c2}
+.verdict.neut{background:rgba(148,163,184,.07);border-color:rgba(148,163,184,.26);color:#c3cbd8}
+.tagx{grid-column:1/-1;font-size:10.5px;color:#8a94a4;line-height:1.6}
+.tagx b{color:#c3cbd8;font-family:ui-monospace,Consolas,monospace;font-size:10px}
+.fwd{grid-column:1/-1;display:flex;gap:20px;font-size:11px;align-items:baseline}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 7px;padding:6px 9px;
+  background:#0b0e15;border:1px solid #171c26;border-radius:5px}
+.legend .lg{display:flex;align-items:center;gap:5px;font-size:10px;color:#8a94a4;
+  cursor:pointer;user-select:none;letter-spacing:.02em}
+.legend .lg:hover{color:#dbe3ef}
+.legend input{accent-color:#60a5fa;width:11px;height:11px;margin:0;cursor:pointer}
+.legend .sw{width:12px;height:2px;border-radius:1px;display:inline-block}
+h2 .sub{color:#49525f;letter-spacing:.03em;font-weight:500;text-transform:none;font-size:10.5px}
+/* The gamma read, folded into one line under the chart title. One line on
+   purpose: it is context for the chart, not a panel, and a wrapping
+   paragraph there pushes the chart itself down the screen. The full text --
+   plus the miner bias when that does not fit -- is the title attribute. */
+.gcapline{font-size:11.5px;color:#8b95a5;margin:-4px 2px 8px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default}
+.gcapline b{color:#cdd5e0;font-weight:600}
+.gcapline .pin{color:#fcd34d}
+.gcapline .mnr{color:#6b7482}
+.gcapline .mnr b{color:#8b95a5}
+.gcapline .nd{color:#55606f}
+
+.says{color:#9aa5b5;font-size:12.5px;line-height:1.55;margin:9px 2px 0;
+ padding-left:10px;border-left:2px solid #2a3344}
+.says b{color:#e8edf5;font-weight:600}
+.says .up{color:#4ade80}.says .dn{color:#f87171}.says .wn{color:#fcd34d}
+.det{margin-top:9px}
+.det summary{cursor:pointer;color:#4b5565;font-size:10.5px;letter-spacing:.09em;
+ text-transform:uppercase;font-weight:650;list-style:none;padding:3px 0}
+.det summary::-webkit-details-marker{display:none}
+.det summary:before{content:"\25B8  ";color:#3a4252}
+.det[open] summary:before{content:"\25BE  "}
+.det summary:hover{color:#6b7687}
+table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:6px}
+th{text-align:right;color:#55606f;font-weight:650;font-size:9.5px;letter-spacing:.07em;
+ padding:0 0 4px;text-transform:uppercase}
+th:first-child,td:first-child{text-align:left}
+td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
+ font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.pos{color:#4ade80}.neg{color:#f87171}.dim{color:#55606f}
+#regime .rg{background:#0b0f18;border:1px solid #1b2230;border-radius:8px;
+  padding:9px 10px;margin-bottom:8px}
+#regime .rgh{display:flex;justify-content:space-between;align-items:baseline;
+  font-size:10.5px;color:#6b7482;letter-spacing:.3px;text-transform:uppercase}
+#regime .rgs{font-size:21px;font-weight:600;line-height:1.25;margin-top:1px}
+#regime .rgm{font-size:11px;color:#6b7482}
+#regime .rgv{font-size:12px;color:#9aa5b5}
+#regime .rgsay{color:#9aa5b5;font-size:12.5px;line-height:1.55;margin:9px 2px 0}
+#regime .rgfoot{color:#55606f;font-size:10.5px;line-height:1.5;margin:7px 2px 0}
+/* Trend Matrix regime visuals: the 9-ticker strip, and the legend under the
+   Regime (VR) heatmap row. The legend's left margin matches the Plotly left
+   margin (52px) so it starts under the plot area, not under the y label. */
+#tmstrip{display:flex;flex-wrap:wrap;gap:6px;margin:0 2px 12px}
+.rgchip{background:#0b0f18;border:1px solid #1b2230;border-radius:7px;
+  padding:5px 10px;display:flex;align-items:baseline;gap:8px;cursor:pointer;
+  font-size:11px;line-height:1.35}
+.rgchip:hover{border-color:#2a3344}
+.rgchip.on{border-color:#3b82f6;background:#101728}
+.rgchip .cs{font-weight:700;letter-spacing:.06em;color:#cdd5e0}
+.rgchip .cw{font-weight:650}
+.rgchip .cv{color:#6b7482;font-size:10.5px;font-variant-numeric:tabular-nums}
+.rgchip.nd{opacity:.45}
+.rglg{display:flex;flex-wrap:wrap;gap:13px;margin:3px 0 0 52px;
+  color:#55606f;font-size:10px;align-items:center}
+.rglg i{display:inline-block;width:9px;height:9px;border-radius:2px;
+  margin-right:5px;vertical-align:-1px;font-style:normal}
+.rgnone{color:#55606f;font-size:11px;padding:8px 0 8px 52px}
+/* ---- the engine OPINION panels (Market tab): the signal banner, the lean
+   meter with its weighted reasons, the ticker chips and the gamma sentence.
+   All four are read from the archive's `derived` block per cycle, so they
+   replay like every other level here. Styled as the desk's own cards, not
+   as a copy of the old page's chrome. */
+.tchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 2px 12px}
+.lchip{background:#0b0f18;border:1px solid #1b2230;border-radius:7px;
+  padding:5px 10px;display:flex;align-items:baseline;gap:8px;cursor:pointer;
+  font-size:11px;line-height:1.35}
+.lchip:hover{border-color:#2a3344}
+.lchip.on{border-color:#3b82f6;background:#101728}
+.lchip .cs{font-weight:700;letter-spacing:.06em;color:#cdd5e0}
+.lchip .cn{font-weight:700;font-variant-numeric:tabular-nums}
+.lchip .cn.up{color:#4ade80}.lchip .cn.dn{color:#f87171}
+.lchip .cn.fl{color:#8b95a5}
+/* The regime tag. Same cyan/amber pair as the All Tickers badge and the
+   chart's corner badge, so one colour means one thing everywhere. */
+.lchip .cg{font-size:9px;font-weight:600;letter-spacing:.05em;
+  padding:1px 4px;border-radius:3px;border:1px solid transparent}
+.lchip .cg.pos{color:#22d3ee;border-color:#164e5a}
+.lchip .cg.neg{color:#f59e0b;border-color:#5a3d10}
+.lchip .cl{color:#6b7482;font-size:10px}
+.lchip.nd{opacity:.45}
+/* Nine chips on one row at desktop width. They wrap below ~1100px rather
+   than overflowing, which is what the phone and the narrow pane need. */
+@media (min-width:1180px){.tchips{flex-wrap:nowrap}}
+
+
+.lnnone{color:#55606f;font-size:11.5px;margin-top:11px;line-height:1.5}
+.emt{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:4px}
+.emt th{text-align:left;font-weight:600;color:#6b7482;font-size:10px;
+  letter-spacing:.04em;text-transform:uppercase;padding:0 9px 6px 0;
+  border-bottom:1px solid #1d232c;white-space:nowrap}
+.emt td{padding:6px 9px 6px 0;border-bottom:1px solid #161b22;color:#c3cad4;
+  white-space:nowrap;font-variant-numeric:tabular-nums}
+.emt tr:last-child td{border-bottom:none}
+.emt .n{text-align:right}
+.emt .emh{font-weight:600}
+.emt .dim{color:#55606f;font-weight:400}
+.emnote{color:#6b7482;font-size:11px;line-height:1.65;margin-top:10px;
+  border-top:1px solid #161b22;padding-top:9px}
+.emnote b{color:#9aa4b2;font-weight:600}
+.ptiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));
+  gap:8px}
+.ptile{background:#0d1117;border:1px solid #1d232c;border-radius:7px;
+  padding:9px 11px 10px}
+.ptile .k{font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;
+  color:#6b7482;margin-bottom:5px;line-height:1.3}
+.ptile .v{font-size:16px;font-weight:600;color:#dbe3ef;
+  font-variant-numeric:tabular-nums;line-height:1.2}
+.ptile .v.up{color:#4ade80}.ptile .v.dn{color:#f87171}
+.ptile .v.nd{color:#55606f;font-weight:400;font-size:14px}
+.ptile .v .sl{font-size:12px;font-weight:500;color:#6b7482}
+.ptile .v .sl.up{color:#4ade80}.ptile .v .sl.dn{color:#f87171}
+.ptile .s{font-size:9.5px;color:#55606f;margin-top:4px;line-height:1.35}
+.emt .dim{color:#55606f;font-weight:400}
+.atgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(272px,1fr));
+  gap:10px}
+.gcard{background:#0d1117;border:1px solid #1d232c;border-radius:8px;
+  padding:11px 12px 12px;cursor:pointer;transition:border-color .12s}
+.gcard:hover{border-color:#2f3947}
+.gcard.on{border-color:#3b82f6;box-shadow:0 0 0 1px #3b82f633}
+.gcard.nd{cursor:default;opacity:.6}
+.gch{display:flex;align-items:baseline;gap:8px;margin-bottom:7px}
+.gch b{font-size:13px;letter-spacing:.04em;color:#dbe3ef}
+.gpx{font-size:16px;font-weight:600;color:#dbe3ef;
+  font-variant-numeric:tabular-nums;margin-left:auto}
+.gpx.up{color:#4ade80}.gpx.dn{color:#f87171}
+.gchg{font-size:10.5px;color:#6b7482;font-variant-numeric:tabular-nums}
+.gchg.up{color:#4ade80}.gchg.dn{color:#f87171}
+.gtop{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.greg{font-size:9px;letter-spacing:.05em;font-weight:600;color:#8b95a5;
+  border:1px solid #242c38;border-radius:3px;padding:1.5px 5px}
+.greg.pos{color:#22d3ee;border-color:#164e5a}
+.greg.neg{color:#f59e0b;border-color:#5a3d10}
+.gcrs{border-top:1px solid #161b22;padding-top:6px}
+.gcr{display:flex;gap:8px;align-items:baseline;padding:2.5px 0;font-size:10.5px}
+.gk{color:#6b7482;white-space:nowrap}
+.gv{margin-left:auto;text-align:right;color:#c3cad4;
+  font-variant-numeric:tabular-nums}
+.gv.nd{color:#55606f}.gv.up{color:#4ade80}.gv.dn{color:#f87171}
+.gv .up{color:#4ade80}.gv .dn{color:#f87171}.gv .nd{color:#55606f}
+.wtag{font-size:8.5px;font-weight:700;letter-spacing:.05em;border-radius:3px;
+  padding:1px 4px;margin-left:3px}
+.wtag.ag{color:#4ade80;background:#0e2318}
+.wtag.dv{color:#fbbf24;background:#2a1f08}
+/* Long-horizon regime, bottom of the Market tab. Plain CSS bars and an
+   inline SVG sparkline rather than Plotly: these are static daily numbers
+   that never move with the replay slider, so there is nothing to relayout
+   and nothing to go wrong when the tab is hidden. */
+#lv .lvgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:980px){#lv .lvgrid{grid-template-columns:1fr}}
+#lv .lvp{background:#0b0f18;border:1px solid #1b2230;border-radius:9px;
+  padding:12px 14px}
+#lv .lvh{display:flex;justify-content:space-between;align-items:baseline;
+  margin-bottom:10px}
+#lv .lvt{font-size:14px;font-weight:700;color:#e8edf5;letter-spacing:.05em}
+#lv .lvw{font-size:12px;font-weight:700;letter-spacing:.02em}
+#lv .lvsc{display:flex;justify-content:space-between;color:#4b5565;
+  font-size:9.5px;margin:0 46px 5px 86px}
+#lv .lvr{display:flex;align-items:center;gap:10px;margin:6px 0}
+#lv .lvk{flex:0 0 76px;color:#8b949e;font-size:11px}
+#lv .lvbar{position:relative;flex:1;height:25px;border-radius:4px;
+  background:linear-gradient(90deg,#4a3813 0%,#14161c 44%,#14161c 56%,
+    #113122 100%)}
+#lv .lvmid{position:absolute;top:2px;bottom:2px;width:1px;background:#6b7482}
+#lv .lvwk{position:absolute;top:50%;height:1px;background:#9aa5b5;
+  transform:translateY(-50%)}
+#lv .lvcap{position:absolute;top:50%;width:1px;height:9px;background:#9aa5b5;
+  transform:translate(-50%,-50%)}
+#lv .lvd1{position:absolute;top:50%;width:10px;height:10px;border-radius:50%;
+  transform:translate(-50%,-50%)}
+#lv .lvd3{position:absolute;top:50%;width:10px;height:10px;border-radius:50%;
+  border:1.5px solid #c3ccd8;box-sizing:border-box;
+  transform:translate(-50%,-50%)}
+#lv .lvv{flex:0 0 40px;text-align:right;font-size:12px;color:#e8edf5;
+  font-variant-numeric:tabular-nums}
+#lv .lvspl{color:#4b5565;font-size:10px;margin:11px 0 3px}
+#lv .lvsay{background:#0b0f18;border:1px solid #1b2230;border-radius:9px;
+  padding:11px 14px;margin-top:12px;color:#c3ccd8;font-size:12.5px;
+  line-height:1.6}
+#lv .lvfoot{color:#55606f;font-size:10.5px;margin-top:9px}
+#lv .lvnone{color:#55606f;font-size:12px;padding:5px 2px}
+#lv .lvleg{color:#4b5565;font-size:10px;margin-top:3px}
+.bull{color:#4ade80;font-weight:650}.bear{color:#f87171;font-weight:650}
+.scrub{display:flex;align-items:center;gap:12px;background:#0f1420;border:1px solid #1b2230;
+ border-radius:10px;padding:9px 14px;margin:0 2px 12px}
+.scrub input[type=range]{flex:1;accent-color:#60a5fa;height:3px}
+.scrub .tlab{font-size:15px;font-weight:650;letter-spacing:.04em;min-width:62px}
+.scrub .lab{font-size:10px;letter-spacing:.1em;color:#4b5565;text-transform:uppercase;font-weight:650}
+.live{background:#1e3a5f;color:#93c5fd;border-color:#2a4a73;font-size:11px;padding:5px 11px}
+.gauges{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.gz{background:#0f1420;border:1px solid #1b2230;border-radius:10px;padding:10px 8px 4px;text-align:center}
+.gz .gt{font-size:9.5px;letter-spacing:.12em;color:#6b7687;font-weight:700;text-transform:uppercase}
+.gz .gs{font-size:10.5px;color:#4b5565;margin-top:-2px}
+.vol{color:#f59e0b}
+.pin{color:#22d3ee}
+#livedot{margin-left:10px;font-size:10px;letter-spacing:.02em}
+#livedot .ok{color:#4ade80}
+#livedot .wait{color:#64748b}
+#livedot .bad{color:#f59e0b}
+/* The base table has padding:2.5px 0 -- no horizontal padding at all, which
+   is fine for two or three wide columns and unreadable for nine: the side,
+   direction and confidence cells butted straight into each other. */
+#stren th,#stren td{text-align:right;padding-right:10px}
+#stren th:first-child,#stren td:first-child{text-align:left}
+#stren td[colspan]{text-align:left}
+.feed td,.feed th{white-space:nowrap;padding-left:10px}
+.feed td:first-child,.feed th:first-child{padding-left:0}
+.feed th:first-child,.feed td:first-child{text-align:left}
+.feed td:nth-child(2),.feed th:nth-child(2),
+.feed td:nth-child(5),.feed th:nth-child(5),
+.feed td:nth-child(6),.feed th:nth-child(6),
+.feed td:nth-child(7),.feed th:nth-child(7),
+.feed td:last-child,.feed th:last-child{text-align:left}
+.feed td:last-child{white-space:normal;min-width:190px}
+.feed .num{text-align:right;font-variant-numeric:tabular-nums}
+.feed tr.BULLISH td:first-child{box-shadow:inset 3px 0 0 #3fb950}
+.feed tr.BEARISH td:first-child{box-shadow:inset 3px 0 0 #f85149}
+.chip{display:inline-block;padding:1px 6px;margin:1px 4px 1px 0;border-radius:4px;
+ font-size:10px;background:#121825;border:1px solid #232c3d;color:#8b949e}
+.chip.SWEEP_LIKE{color:#58a6ff;border-color:#58a6ff}
+.chip.LADDER{color:#d29922;border-color:#d29922}
+.chip.NEW_POSITIONING{color:#3fb950;border-color:#3fb950}
+.chip.LARGE_PRINT{color:#e3b341;border-color:#e3b341;font-weight:700}
+.side.ABOVE_ASK,.side.AT_ASK{color:#3fb950}
+.side.BELOW_BID,.side.AT_BID{color:#f85149}
+.side.MID,.side.UNKNOWN{color:#8b949e}
+.lgnote{font-style:normal;color:#5b6679;font-size:10px;margin-left:4px}
+.lg.absent{opacity:.55}
+.xbar{display:flex;gap:6px;padding:2px 2px 8px}
+.xb{font-size:10.5px;padding:3px 9px;border-radius:5px;background:#141a26;
+ border:1px solid #222b3c;color:#8a94a4;cursor:pointer}
+.xb.on{background:#1e293b;border-color:#3b82f6;color:#dbeafe}
+.gz .gv{font-size:20px;font-weight:700;letter-spacing:-.3px;color:#e8edf5;margin:-26px 0 8px}
+.gz .gcap{font-size:11px;color:#9aa5b5;padding:0 6px 8px;line-height:1.4}
+.bots{display:grid;grid-template-columns:repeat(auto-fill,minmax(248px,1fr));gap:11px}
+.bot{background:#0f1420;border:1px solid #1b2230;border-radius:10px;padding:11px 12px}
+.bot.thin{opacity:.42}
+.bot .bh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.bot .bn{font-weight:650;font-size:13px}
+.bot .bp{font-size:16px;font-weight:700;letter-spacing:-.3px}
+.bot .bm{display:flex;justify-content:space-between;align-items:center;margin-top:7px;gap:10px}
+.bot .meta{font-size:10.5px;color:#55606f;line-height:1.5}
+.spark{width:100%;height:42px;display:block;margin-top:6px}
+.spark path{fill:none;stroke-width:1.6}
+.livetag{background:#7f1d1d;color:#fecaca;font-size:8px;padding:1px 4px;border-radius:3px;
+ margin-left:5px;letter-spacing:.08em;font-weight:700;vertical-align:middle}
+.thintag{background:#1f2937;color:#6b7687;font-size:8px;padding:1px 4px;border-radius:3px;
+ margin-left:5px;letter-spacing:.06em;font-weight:700;vertical-align:middle}
+.warc{width:46px;height:26px;flex:none}
+.note{background:rgba(234,179,8,.08);border:1px solid rgba(234,179,8,.26);color:#fde68a;
+ padding:7px 11px;border-radius:8px;font-size:11.5px;margin:0 2px 12px}
+.stub{color:#6b7687;font-size:12.5px;line-height:1.65;padding:6px 2px}
+.stub b{color:#fcd34d}
+  .support{text-align:center;padding:26px 12px 8px;margin-top:10px;
+    border-top:1px solid #1b2230}
+  .support a{display:inline-block;background:#ffdd00;color:#000;font-weight:600;
+    padding:9px 20px;border-radius:8px;text-decoration:none;font-size:13px}
+  .support .s1{margin-top:12px;font-size:13px;line-height:1.65;color:#6b7482}
+  .support .s1 b{color:#9aa4b2}
+  .support .s2{margin-top:8px;font-size:12px;color:#55606f;opacity:.75}
+</style></head><body><div class="wrap">
+
+<div class="topbar">
+  <select id="tkr" class="tkr"></select>
+  <div class="spot mono" id="spot">--</div>
+  <div class="chg mono" id="chg"></div>
+  <div class="chip" id="reg">--</div>
+  <div class="mono dim" id="vix"></div>
+  <div class="stamp mono">mockup &middot; <b id="stamp">--</b><span
+    id="tickstamp" class="tickst"></span><span id="livedot"></span></div>
+</div>
+
+<div class="tabs">
+  <!-- Ordered by what you are doing, not by when each was built:
+       structure -> regime -> flow (aggregate, then individual) -> price it
+       -> what the rules say -> news. Market and Walls & Heat sit together
+       because they are the same price view at two resolutions; New
+       Positioning and Whale Prints sit together because they are the same
+       flow aggregated and then named. News stays last. -->
+  <button class="tab on" data-p="market">Market</button>
+  <button class="tab" data-p="all">All Tickers</button>
+  <button class="tab" data-p="heat">Walls &amp; Heat</button>
+  <button class="tab" data-p="tmat">Trend Matrix</button>
+  <button class="tab" data-p="pos">New Positioning</button>
+  <button class="tab" data-p="whales">Whale Prints</button>
+  <button class="tab" data-p="grid">Premium Grid</button>
+  <button class="tab" data-p="desk">Strategy Desk</button>
+  <button class="tab" data-p="news">News</button>
+</div>
+
+<div class="page on" id="p-market">
+  <div class="scrub">
+    <span class="lab">Replay</span>
+    <span class="tlab mono" id="tlab">--</span>
+    <input type="range" id="slider" min="0" max="100" value="100">
+    <button id="tolive" class="live">Jump to latest</button>
+  </div>
+
+  <div class="tchips" id="tchips"></div>
+
+  <div class="grid" style="margin-bottom:12px">
+    <div class="card c12">
+      <h2>Price, levels &amp; gamma by strike <span class="sub" id="chartsub"></span></h2>
+      <div class="gcapline" id="gcapline"></div>
+      <div id="legend" class="legend"></div>
+      <div id="main" style="height:520px"></div>
+      <div class="says" id="says-main"></div>
+      <details class="det"><summary>details</summary><div id="det-main"></div></details>
+    </div>
+  </div>
+
+  <div class="grid" style="margin-bottom:12px">
+    <div class="card c12">
+      <h2>Expected move &mdash; ATM straddle
+        <span class="sub" id="emsub"></span></h2>
+      <div id="embody"></div>
+    </div>
+  </div>
+
+  <div class="grid" style="margin-bottom:12px">
+    <div class="card c12">
+      <h2>Cycle readout
+        <span class="sub">from the gex and feature logs, not the archive</span></h2>
+      <div class="ptiles" id="ptiles"></div>
+    </div>
+  </div>
+
+  <div class="grid" style="margin-bottom:12px">
+    <div class="card c12">
+      <h2>OI walls by expiry
+        <span class="sub">where today pins vs where the week does</span></h2>
+      <div id="oidte"></div>
+    </div>
+  </div>
+
+  <div class="gauges" style="margin-bottom:12px">
+    <div class="gz"><div class="gt">Trend matrix</div><div class="gs">bear &harr; bull</div>
+      <div id="g1" style="height:92px"></div><div class="gv mono" id="v1">--</div>
+      <div class="gcap" id="c1"></div></div>
+    <div class="gz"><div class="gt">Flow lean</div><div class="gs">puts &harr; calls &middot; inferred</div>
+      <div id="g3" style="height:92px"></div><div class="gv mono" id="v3">--</div>
+      <div class="gcap" id="c3"></div></div>
+    <div class="gz"><div class="gt">Gamma regime</div><div class="gs">trend &harr; pin</div>
+      <div id="g2" style="height:92px"></div><div class="gv mono" id="v2">--</div>
+      <div class="gcap" id="c2"></div></div>
+    <div class="gz"><div class="gt">P(high in)</div><div class="gs">533 SPY sessions</div>
+      <div id="g4" style="height:92px"></div><div class="gv mono" id="v4">--</div>
+      <div class="gcap" id="c4"></div></div>
+    <div class="gz"><div class="gt">P(low in)</div><div class="gs">533 SPY sessions</div>
+      <div id="g5" style="height:92px"></div><div class="gv mono" id="v5">--</div>
+      <div class="gcap" id="c5"></div></div>
+  </div>
+
+  <div class="grid" id="lv">
+    <div class="card c12">
+      <h2>Long-horizon regime <span class="sub" id="lvsub"></span></h2>
+      <div id="lvbody"></div>
+    </div>
+  </div>
+
+</div>
+
+<div class="page" id="p-desk">
+  <div class="note" id="desknote"></div>
+  <div class="bfilter" id="bfilter"></div>
+  <div class="bots" id="botgrid"></div>
+</div>
+
+<div class="page" id="p-whales">
+  <div class="grid">
+    <div class="card c12"><h2>Whale prints <span class="sub" id="psub"></span></h2>
+      <div class="dim" style="font-size:10px;margin:-2px 0 7px">
+        Click any row to open it. Side and direction are <b>inferred</b> from a
+        60-second volume change, not read off a tape.</div>
+      <div class="dim" id="threshinfo"
+           style="font-size:10px;margin:-2px 0 7px"></div>
+      <div id="ptab"></div></div>
+    <div class="card c12"><h2>Session shape</h2>
+      <div class="legend" style="margin-bottom:6px">
+        <label class="lg"><input type="checkbox" id="allprints">
+          <span class="sw" style="background:#4b5565"></span>Show all prints</label>
+        <span class="dim" style="font-size:9.5px">green up = bullish &middot;
+          red down = bearish &middot; grey = mid/unknown</span>
+      </div>
+      <div id="sess" style="height:300px"></div>
+      <div class="says" id="says-sess"></div></div>
+  </div>
+</div>
+
+<div class="page" id="p-all">
+  <div class="card c12" style="margin-bottom:12px">
+    <h2>All tickers <span class="sub" id="atsub"></span></h2>
+    <div class="dim" style="font-size:10px;margin:-2px 0 9px">
+      The old screen's grid view. Every card is read at the replay
+      slider's time, matched on the clock, never past it. Click a card
+      to open that ticker on the Market tab at the same moment.</div>
+    <div class="atgrid" id="atgrid"></div>
+  </div>
+</div>
+
+<div class="page" id="p-heat">
+  <div class="grid">
+    <div class="card c12">
+      <h2>Walls &amp; heat <span class="sub">net GEX by strike through the day</span></h2>
+      <div class="dim" style="font-size:10px;margin:-2px 0 7px">
+        Every strike, every cycle. Red is net short gamma, green net long; the
+        white line is spot and the dashed lines are the call wall, put wall
+        and flip. Full width here &mdash; strike resolution was what a
+        7-of-12 column cost it.</div>
+      <div id="heat" style="height:560px"></div>
+      <div class="says" id="says-heat"></div>
+      <details class="det"><summary>details</summary><div id="det-heat"></div></details>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card c12">
+      <h2>Did the levels hold? <span class="sub" id="strensub"></span></h2>
+      <div class="dim" style="font-size:10px;margin:-2px 0 8px">
+        A record of today, not a forecast. A <b>touch</b> is price coming
+        within 3 pts of the level; it <b>held</b> if price never went 6 pts
+        past it over the next 30 minutes. Read the baseline row first &mdash;
+        across 62 sessions the gamma walls held about 65&ndash;69% of the
+        time, but so did a wall borrowed from a <i>random other day</i>, so a
+        number near the baseline means the level did nothing. Session high
+        and low are left out: price touching them is what defines them.
+        <b>Now</b> is where the level sits at this moment, but touches are
+        counted against where it stood <i>at the time</i> &mdash; so a level
+        that just moved onto a price can read 0 touches while a different
+        level at the same number has many.</div>
+      <div id="stren"></div>
+    </div>
+  </div>
+
+</div>
+
+<div class="page" id="p-pos">
+  <div class="grid">
+    <div class="card c12">
+      <h2>New positioning <span class="sub" id="voisub">volume &divide; open interest by strike</span></h2>
+      <div class="dim" style="font-size:10px;margin:-2px 0 7px">
+        Which strikes got <i>opened</i> today rather than just traded. Volume
+        above open interest means more changed hands than existed at the bell,
+        so it cannot all be people closing out. Pick an expiry &mdash; at
+        0DTE the ratio is meaningless and this switches to raw contracts
+        instead, because yesterday there was barely any open interest to
+        divide by.</div>
+      <div class="xbar" id="voiexp"></div>
+      <div id="voi" style="height:520px"></div>
+      <div class="says" id="says-voi"></div>
+      <details class="det"><summary>details</summary><div id="det-voi"></div></details>
+    </div>
+  </div>
+</div>
+
+<div class="page" id="p-grid">
+  <div class="grid">
+    <div class="card c12">
+      <h2>Premium grid <span class="sub" id="gridsub">credit per 1 contract</span></h2>
+      <div class="dim" style="font-size:10px;margin:-2px 0 7px">
+        Credit for every short strike across five spread widths (1&times; to
+        6&times; the strike step), priced off the chain at the replay cursor.
+        Short leg&rsquo;s <b>bid</b> minus long leg&rsquo;s <b>ask</b> &mdash;
+        the conservative fill, not the mid, so a real fill should land at or
+        above these numbers rather than below them.</div>
+      <div id="pgrid" style="height:520px"></div>
+      <div class="says" id="says-grid"></div>
+      <details class="det"><summary>details</summary><div id="det-grid"></div></details>
+    </div>
+  </div>
+</div>
+
+<div class="page" id="p-tmat">
+  <div id="tmstrip"></div>
+  <div class="grid">
+    <div class="card c8"><h2>Bearish or bullish regime
+      <span class="sub" id="tmsub"></span></h2>
+      <div class="dim" style="font-size:10px;margin:-2px 0 7px">
+        Three votes over a rolling <b id="tmwin">30</b>-minute window: did price,
+        net GEX and net DEX each rise or fall? Score is their mean, &minus;1 to
+        +1. <b>A readout, not a signal</b> &mdash; each vote is a sign only, so a
+        0.05% drift counts the same as a 2% move.</div>
+      <div id="tmchart"></div>
+      <div id="tmrows"></div>
+      <div id="tmregwrap" style="margin-top:10px">
+        <div id="tmreg"></div>
+        <div class="rglg" id="tmreglg"></div></div>
+      <div id="tmscore"></div>
+      <div id="tmvrwrap"><h2 style="margin:12px 0 0">Variance ratio, today so far
+        <span class="sub" id="tmvrsub"></span></h2>
+        <div id="tmvr"></div></div></div>
+    <div class="c4" style="display:flex;flex-direction:column;gap:12px">
+      <div class="card"><h2>Verdict <span class="sub" id="tmvsub"></span></h2>
+        <div id="tmverdict"></div></div>
+      <div class="card"><h2>Regime <span class="sub" id="regsub"></span></h2>
+        <div id="regime"></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="page" id="p-news">
+  <div class="card"><h2>News</h2>
+    <div class="stub">Not wired. The inventory found the path: this session has a live
+      <b>Alpha Vantage connector with NEWS_SENTIMENT</b>, which returns per-ticker headline
+      sentiment and needs no local API key &mdash; better than
+      <b>robin_stocks.get_news()</b>, which exists but returns headlines only.<br><br>
+      Left as a stub on purpose: wiring an external feed into a mockup would make the page
+      depend on a network call before you have decided the layout.</div></div>
+</div>
+
+<div class="dim" style="font-size:10.5px;margin:18px 2px 0">
+  Mockup built from <span class="mono" id="src">archive/</span>. Reads only &mdash;
+  nothing in Stock_data was created, changed or moved.
+</div>
+
+  <!-- Inside .wrap deliberately: fitFrame() measures .wrap, so anything hung
+       outside it is not counted and gets clipped by the frame. Being the last
+       child of .wrap also means it trails whichever tab is on screen. -->
+  <div class="support">
+    <a href="https://buymeacoffee.com/deepchartlabs" target="_blank" rel="noopener">&#9749;&nbsp;Support the creator</a>
+    <div class="s1">Built and run by <b>Deep Chart Labs</b>. If this helps you, a coffee is appreciated &mdash; and if it doesn't, no hard feelings.</div>
+    <div class="s2">Options flow and derived gamma levels, published as data. Nothing here is advice or a recommendation to trade.</div>
+  </div>
+</div>
+
+<script>
+const AX={color:'#55606f',gridcolor:'#161c27',zerolinecolor:'#232c3d',
+ linecolor:'#1b2230',tickfont:{size:10,family:'ui-monospace,Consolas,monospace'}};
+const LAY={paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',
+ font:{color:'#8b95a7',family:'ui-sans-serif,system-ui',size:11},
+ margin:{l:48,r:8,t:8,b:30},showlegend:false,hovermode:'closest',
+ hoverlabel:{bgcolor:'#151b27',bordercolor:'#2a3344',font:{size:11,color:'#d7dce5'}}};
+const CFG={displayModeBar:false,responsive:true};
+const $=s=>document.querySelector(s);
+const fmt=(v,d=2)=>v==null?'--':Number(v).toLocaleString(undefined,
+  {minimumFractionDigits:d,maximumFractionDigits:d});
+const money=v=>{if(v==null)return '--';const a=Math.abs(v);
+  return a>=1e9?(v/1e9).toFixed(2)+'B':a>=1e6?(v/1e6).toFixed(1)+'M':
+         a>=1e3?(v/1e3).toFixed(0)+'k':v.toFixed(0);};
+const mins=t=>{const p=t.split(':').map(Number);return (p[0]-8)*60+p[1]-30;};
+/* candles, overlay lines and the heatmap each come from a different cadence
+   (2-min bars, ~3.5-min timeline, ~5-min heat columns). A category axis would
+   build a union of those tick sets and zigzag between them, so everything goes
+   on a real date axis instead. */
+const DT=t=>DAY[SYM].date+' '+t+':00';
+
+let DAY={},BOTS=[],EXT={},REG={},LVR={},ALR={},SYM='SPX',TI=0;
+
+/* Which line groups are drawn. Every one of these can be switched off from the
+   legend above the chart, because on a quiet day they overlap into a smear. */
+const LAYERS={walls:1,magnet:1,flip:1,or15:1,dem:1,wem:1,bubbles:1,vwas:1,
+              vwap:1,vwband:0,va:0,oiw:0,fires:0,rip:1};
+const LEGEND=[['walls','walls','#f87171'],['magnet','magnet','#fcd34d'],
+              ['flip','flip','#a78bfa'],['or15','15m OR','#38bdf8'],
+              ['dem','daily EM','#4ade80'],
+              ['wem','weekly EM','#e879f9'],['vwas','VWAS','#94a3b8'],
+              ['bubbles','flow bubbles','#64748b'],
+              ['vwap','VWAP','#2dd4bf'],
+              ['vwband','VWAP \u00b11\u03c3/2\u03c3','#38bdf8'],
+              ['va','value area 14d','#fb923c'],
+              /* OI walls are the OPEN-INTEREST peaks, a different thing from
+                 the gamma walls already on the chart. They agree most days,
+                 and the days they do not are the interesting ones. Off by
+                 default so the chart does not open as four wall lines. */
+              ['oiw','OI walls','#fb7185'],
+              /* RIP / FLUSH: the moment both volume-weighted average strikes
+                 turn together. Computed here from the archive, not read off
+                 the engine, and it had no toggle of its own -- it rode along
+                 with the VWAS lines. On by default. */
+              ['rip','RIP / FLUSH','#a3e635'],
+              /* Signal fires are OFF by default from 2026-12-12. The engine's
+                 signal is a 49-52% call on direction over 1,754 SPX fires, so
+                 the chart should not open with ten arrows on it. The data is
+                 untouched and the toggle is right here when you want it. */
+              ['fires','signal fires','#eab308']];
+
+function buildLegend(){
+  const el=$('#legend'); if(!el)return;
+  el.innerHTML=LEGEND.map(function(g){
+    return '<label class="lg"><input type="checkbox" data-k="'+g[0]+'"'+
+           (LAYERS[g[0]]?' checked':'')+'><span class="sw" style="background:'+
+           g[2]+'"></span>'+g[1]+
+           '<i class="lgnote" data-n="'+g[0]+'"></i></label>';
+  }).join('');
+  el.querySelectorAll('input').forEach(function(cb){
+    cb.onchange=function(){LAYERS[cb.dataset.k]=cb.checked?1:0;drawMain();};
+  });
+}
+
+function pbin(f){const b=EXT.pbins;for(let i=0;i<b.length;i++)if(f<b[i])return i;return b.length-1;}
+function tbin(m){const b=EXT.tbins;for(let i=0;i<b.length;i++)if(m<b[i])return i;return b.length-1;}
+
+function pExtreme(bars,upto){
+  const b=bars.slice(0,upto+1);
+  if(b.length<3)return{hi:null,lo:null,m:0,dh:0,dl:0};
+  let rh=-1e9,rl=1e9;
+  b.forEach(function(x){rh=Math.max(rh,x.h);rl=Math.min(rl,x.l);});
+  const px=b[b.length-1].c, rng=(rh-rl)||1, m=mins(b[b.length-1].t);
+  return {hi:EXT.hi[tbin(m)+'_'+pbin((rh-px)/rng)],
+          lo:EXT.lo[tbin(m)+'_'+pbin((px-rl)/rng)],
+          m:m,rh:rh,rl:rl,px:px,dh:(rh-px)/rng,dl:(px-rl)/rng};
+}
+
+/* The indicator's own number is drawn WITHOUT the valueformat/suffix we pass --
+   it rendered 0.148 for a value of 0.14 with suffix "B". So the gauge draws the
+   arc only and the readout is plain HTML, which we control. */
+/* Base bands. SG is the bull/bear pair; NG is for gamma regime, which has no
+   bullish side -- amber means moves run, cyan means price pins. */
+const SG=(a,b,c)=>[{range:a,color:'rgba(239,68,68,.13)'},
+                   {range:b,color:'rgba(100,116,139,.10)'},
+                   {range:c,color:'rgba(34,197,94,.13)'}];
+const NG=(a,b,c)=>[{range:a,color:'rgba(245,158,11,.12)'},
+                   {range:b,color:'rgba(100,116,139,.07)'},
+                   {range:c,color:'rgba(34,211,238,.12)'}];
+
+/* Colour by what the reading MEANS, not by where the needle sits.
+   The band under the needle lights up, the needle and the number take the same
+   colour, and the other bands stay dark. Direction is passed in per gauge
+   because position does not imply meaning: on P(high in) a HIGH number is
+   bearish -- the day's high is probably already set, so there is little room
+   above -- while on P(low in) a high number is bullish. */
+const HOT={'1':'#22c55e','-1':'#ef4444','0':'#94a3b8',
+           'vol':'#f59e0b','pin':'#22d3ee'};
+const FILL={'1':'rgba(34,197,94,.40)','-1':'rgba(239,68,68,.40)',
+            '0':'rgba(148,163,184,.26)',
+            'vol':'rgba(245,158,11,.40)','pin':'rgba(34,211,238,.38)'};
+
+function gauge(el,val,lo,hi,steps,label,dir){
+  /* Gamma regime is not a direction, so it does not use the bull/bear palette:
+     amber means moves run, cyan means price pins. Green here would read as
+     "good" on a gauge that has no good side. */
+  const d=String(dir||0), col=HOT[d]||HOT['0'];
+  const lit=steps.map(function(st){
+    const inIt=val>=st.range[0]&&val<=st.range[1];
+    return inIt?{range:st.range,color:FILL[d]}:st;
+  });
+  Plotly.react(el,[{type:'indicator',mode:'gauge',value:val,
+    gauge:{axis:{range:[lo,hi],tickwidth:0,tickfont:{size:8,color:'#3a4252'},
+                 tickvals:[lo,(lo+hi)/2,hi]},
+           bar:{color:col,thickness:.17},bgcolor:'rgba(0,0,0,0)',
+           borderwidth:0,steps:lit,
+           threshold:{line:{color:col,width:3},thickness:.95,value:val}}}],
+    Object.assign({},LAY,{margin:{l:14,r:14,t:8,b:2},height:92}),CFG);
+  const v=document.getElementById('v'+el.slice(1));
+  if(v){v.textContent=label;v.style.color=col;
+        v.style.textShadow=dir?'0 0 18px '+col+'55':'none';}
+}
+
+function drawMain(){
+  const d=DAY[SYM], tl=d.timeline, p=tl[TI], bars=d.bars;
+  const cut=bars.findIndex(b=>b.t>p.t);
+  const bb=cut<0?bars:bars.slice(0,cut);
+  const em=d.em||{}, anc=em.anchor, e1=em.em;
+  const t=bb.map(b=>DT(b.t)), tr=[], shapes=[], anns=[];
+
+  /* ---- y-range FIRST, so every layer can be clipped against it -------------
+     Scale to what price actually did: the session high/low, the prior close and
+     the +/-1sigma daily band, then 10% padding. Levels are deliberately NOT in
+     this list. Letting them in is what broke NVDA/MU/MSFT/AMZN -- one far-off
+     strike (or a null flip read as 0) dragged the axis out to 0..spot and the
+     candles collapsed to a flat ribbon. Anything outside the range is drawn as
+     an edge marker instead. */
+  const dem=d.daily_em, wem=d.weekly_em, sess=d.session;
+  let ys=[];
+  bb.forEach(b=>{ys.push(b.h);ys.push(b.l);});
+  if(sess){ys.push(sess.hi);ys.push(sess.lo);}
+  if(d.prev_close)ys.push(d.prev_close);
+  if(dem&&dem.center){ys.push(dem.center+dem.price);ys.push(dem.center-dem.price);}
+  const raw0=Math.min.apply(null,ys), raw1=Math.max.apply(null,ys);
+  const pad=(raw1-raw0)*.10||1, YLO=raw0-pad, YHI=raw1+pad;
+  const inRange=v=>v!=null&&v>=YLO&&v<=YHI;
+
+  /* Off-chart levels become a small arrow at the edge rather than a line that
+     forces the whole axis to accommodate them. */
+  /* `whole` says the caller already formatted the price into `label`. The
+     flip's distance tag has to sit after the number, and this used to
+     append the number itself. */
+  function edge(v,color,label,whole){
+    const up=v>YHI;
+    anns.push({xref:'paper',x:.992,xanchor:'right',yref:'y',y:up?YHI:YLO,
+      yanchor:up?'top':'bottom',
+      text:(whole?label:label+' '+fmt(v,0))+' '+(up?'\u2191':'\u2193'),
+      showarrow:false,
+      font:{size:8.5,color:color,family:'ui-sans-serif'},
+      bgcolor:'rgba(7,9,14,.92)',borderpad:2});
+  }
+
+  /* ---- expected-move bands -------------------------------------------------
+     Both are centred on a CLOSE, not on the open: the daily on yesterday's
+     close, the weekly on the prior Friday's. That is what the straddle is
+     actually quoting a move away from. */
+  function band(center,sigma,c1,c2,tag){
+    if(center==null||!sigma)return;
+    [[2,c2],[1,c1]].forEach(function(z){
+      shapes.push({type:'rect',xref:'paper',x0:0,x1:1,yref:'y',
+        y0:center-z[0]*sigma,y1:center+z[0]*sigma,
+        fillcolor:z[1],line:{width:0},layer:'below'});
+    });
+    [[1,'1\u03c3'],[2,'2\u03c3']].forEach(function(z){
+      [center+z[0]*sigma,center-z[0]*sigma].forEach(function(y){
+        if(!inRange(y))return;
+        anns.push({xref:'paper',x:0.004,xanchor:'left',yref:'y',y:y,
+          text:tag+' '+z[1],showarrow:false,
+          font:{size:8,color:'#5b6676',family:'ui-sans-serif'}});
+      });
+    });
+  }
+  /* VWAP sigma bands. Off by default: the chart already carries daily and
+     weekly EM bands, and stacking a third set makes none readable. Symmetric
+     in the source (SPX 2026-12-10: vwap 7111.5, u1 7166.4, l1 7056.6 -- 54.9
+     either side), so one sigma reproduces both. */
+  if(LAYERS.wem&&wem)
+    band(wem.center,wem.price,'rgba(232,121,249,.055)','rgba(232,121,249,.03)',
+         'weekly EM'+(wem.src==='est'?' (est.)':''));
+  /* On a Thursday the single names have no 0DTE -- their nearest expiry IS
+     Friday -- so the daily and weekly bands are the same contract and draw on
+     top of each other. Say so rather than letting it look like a bug. */
+  const sameExp=!!(dem&&wem&&dem.expiry&&dem.expiry===wem.expiry);
+  if(LAYERS.dem&&dem)
+    band(dem.center,dem.price,'rgba(74,222,128,.075)','rgba(234,179,8,.055)',
+         sameExp?'daily = weekly EM':'daily EM');
+
+  /* ---- horizontal levels --------------------------------------------------- */
+  const lv=[['cw',p.cw,'#f87171','CALL WALL','walls'],
+            ['pw',p.pw,'#4ade80','PUT WALL','walls'],
+            ['flip',p.flip,'#a78bfa','FLIP','flip'],
+            ['mag',p.mag,'#fcd34d','MAGNET','magnet'],
+            /* VWAP is SPY's, scaled to this instrument by the scanner's live
+               ratio -- an index has no volume of its own, so there is no other
+               honest way to get one. It goes in `lv` rather than being drawn
+               alone so it merges with a wall when they land on the same price:
+               VWAP sitting exactly on the put wall is a fact worth seeing, not
+               two lines hiding each other.
+               POC/VAH/VAL are a FOURTEEN-day profile (PROFILE_DAYS = 14), not
+               today's, which is why the POC can sit above the session high --
+               SPX on 2026-12-10 read poc 7399.6 against a high of 7266.4 after
+               a 2.6% fall. Labelled "14d" so it never reads as broken. Drawn
+               orange, not fuchsia: the weekly EM band already owns fuchsia. */
+            ['poc',p.poc,'#fb923c','POC 14d','va'],
+            ['vah',p.vah,'#fdba74','VAH 14d','va'],
+            ['val',p.val,'#fdba74','VAL 14d','va'],
+            /* From <sym>_gex_log.csv, not the archive -- the snapshot keeps
+               the gamma walls but not these. See extract/cycle_csv.py. */
+            ['oic',p.oic,'#fb7185','OI CALL WALL','oiw'],
+            ['oip',p.oip,'#5eead4','OI PUT WALL','oiw']];
+  let offchart=0;
+
+  /* Two levels can sit on the same price -- the gamma magnet is usually a wall
+     strike, so MAGNET and PUT WALL often coincide. Drawn separately they land
+     one on top of the other and the second label is invisible, which reads as
+     a missing level. Group them, draw one brighter line, and name both on it:
+     a price where two signals agree is more important, not less. */
+  const groups=new Map();
+  lv.forEach(function(x){
+    if(x[1]==null||!LAYERS[x[4]])return;
+    const key=x[1].toFixed(2);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(x);
+  });
+  /* How far spot is from the flip, written on the flip's own label -- the
+     one number from the Gamma read panel that belongs on a price axis.
+     Signed the way the panel said it: positive means spot is above. */
+  function flipTag(gp,v){
+    if(p.s==null||!v||!gp.some(function(x){return x[0]==='flip';}))return '';
+    return ' \u00b7 '+pySigned((p.s-v)/p.s*100,2)+'%';
+  }
+  groups.forEach(function(gp){
+    const v=gp[0][1], many=gp.length>1;
+    const col=many?'#f1f5f9':gp[0][2];
+    const name=gp.map(x=>x[3]).join(' + ');
+    if(!inRange(v)){edge(v,col,name+' '+fmt(v,0)+flipTag(gp,v),true);
+                    offchart++;return;}
+    shapes.push({type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:v,y1:v,
+      line:{color:col,width:many?2:1.3,
+            dash:many?'dash':(gp[0][0]==='flip'?'dot':'dash')}});
+    anns.push({xref:'paper',x:1,y:v,yref:'y',
+      text:' '+name+' '+fmt(v,0)+flipTag(gp,v)+' ',showarrow:false,xanchor:'left',
+      font:{size:many?9.5:9,color:col,family:'ui-sans-serif'},
+      bgcolor:many?'rgba(30,41,59,.95)':'rgba(7,9,14,.8)',
+      bordercolor:many?col:undefined,borderwidth:many?1:0,borderpad:many?3:1});
+  });
+
+  /* ---- opening ranges ------------------------------------------------------
+     Extended across the whole day, which is the point: an OR level only means
+     something once price comes back to it hours later. */
+  /* An unfinished opening range is NOT a level. Before 08:45 both windows hold
+     the same handful of bars, so drawing them as two settled lines would put
+     the identical price on the chart twice under different names. While the
+     window is still filling it draws dotted and says "forming". */
+  [[d.or15,'or15','#38bdf8','15m OR']]
+    .forEach(function(o){
+      if(!o[0]||!LAYERS[o[1]])return;
+      const part=!o[0].complete;
+      [['hi',o[0].hi],['lo',o[0].lo]].forEach(function(h){
+        if(!inRange(h[1])){edge(h[1],o[2],o[3]+' '+h[0]);offchart++;return;}
+        shapes.push({type:'line',xref:'paper',x0:0,x1:1,yref:'y',
+          y0:h[1],y1:h[1],line:{color:o[2],width:part?.8:1,
+          dash:part?'dot':'longdash'}});
+        anns.push({xref:'paper',x:1,y:h[1],yref:'y',
+          text:' '+o[3]+' '+h[0].toUpperCase()+' '+fmt(h[1],0)+
+               (part?' forming':''),showarrow:false,
+          xanchor:'left',font:{size:8.5,color:o[2],family:'ui-sans-serif',
+          style:part?'italic':'normal'},bgcolor:'rgba(7,9,14,.8)'});
+      });
+    });
+
+  if(d.prev_close&&inRange(d.prev_close)){
+    shapes.push({type:'line',xref:'paper',x0:0,x1:1,yref:'y',
+      y0:d.prev_close,y1:d.prev_close,
+      line:{color:'#64748b',width:1,dash:'dot'}});
+    anns.push({xref:'paper',x:1,y:d.prev_close,yref:'y',
+      text:' PREV CLOSE '+fmt(d.prev_close,0),showarrow:false,xanchor:'left',
+      font:{size:8.5,color:'#64748b',family:'ui-sans-serif'},
+      bgcolor:'rgba(7,9,14,.8)'});
+  }
+
+  tr.push({type:'candlestick',x:t,open:bb.map(b=>b.o),high:bb.map(b=>b.h),
+    low:bb.map(b=>b.l),close:bb.map(b=>b.c),xaxis:'x',yaxis:'y',
+    increasing:{line:{color:'#4ade80',width:1},fillcolor:'#16623a'},
+    decreasing:{line:{color:'#f87171',width:1},fillcolor:'#7f2a2a'},
+    hoverinfo:'y',name:''});
+
+  const sl=tl.slice(0,TI+1);
+
+  /* ---- signal fires -------------------------------------------------------
+     Markers where the engine's signal actually fired, from
+     <sym>_signal_log.csv. Only the fires up to the replay cursor, and only
+     `fired_*` rows -- an `end_*` row is the same signal closing, and marking
+     it too would double every fire. Plotted at the spot recorded WITH the
+     fire, which is the price the engine saw, not the bar's close. */
+  if(LAYERS.fires&&d.fires&&d.fires.length){
+    const fz=d.fires.filter(function(f){
+      return f.t<=p.t&&/^fired/.test(f.ev||'')&&f.s!=null;});
+    [['up','#4ade80','triangle-up'],['down','#f87171','triangle-down']]
+      .forEach(function(g){
+        const ff=fz.filter(function(f){return f.d===g[0];});
+        if(!ff.length)return;
+        tr.push({type:'scatter',mode:'markers',
+          x:ff.map(function(f){return DT(f.t);}),
+          y:ff.map(function(f){return f.s;}),
+          marker:{symbol:g[2],size:10,color:g[1],
+                  line:{color:'#07090e',width:1}},
+          name:g[0]+' fire',hoverinfo:'text',
+          text:ff.map(function(f){
+            return f.t+'  '+g[0].toUpperCase()+'  '+[f.st,f.k].filter(Boolean)
+              .join(', ')+(f.ag!=null?'  '+Math.round(f.ag*100)+'% agree':'');})});
+      });
+  }
+
+  /* VWAP as the path it actually is, not a flat line at today's last value.
+     Drawn flat it claimed the average price had been 7,112 since the open,
+     when it was really 7,180 at 08:30 and fell all session -- so the flat
+     line put price "below VWAP" at times it had been above. Trails to the
+     replay cursor like the VWAS lines, so scrubbing back shows what VWAP was
+     then, not what it ended at. Gaps stay gaps: older archive days have no
+     spy block, and connectgaps would draw a straight line across hours of
+     missing data and call it an average. */
+  if(LAYERS.vwap){
+    const vx=sl.filter(r=>r.vw!=null);
+    if(vx.length){
+      tr.push({type:'scatter',mode:'lines',x:vx.map(r=>DT(r.t)),
+        y:vx.map(r=>r.vw),line:{color:'#2dd4bf',width:2},
+        name:'VWAP',hoverinfo:'name+y',connectgaps:false});
+      const lastv=vx[vx.length-1];
+      if(inRange(lastv.vw))
+        anns.push({xref:'paper',x:1,y:lastv.vw,yref:'y',
+          text:' VWAP '+fmt(lastv.vw,0),showarrow:false,xanchor:'left',
+          font:{size:9,color:'#2dd4bf',family:'ui-sans-serif'},
+          bgcolor:'rgba(7,9,14,.8)'});
+      if(LAYERS.vwband)
+        [['vwu1',1],['vwl1',1],['vwu2',.6],['vwl2',.6]].forEach(function(b){
+          const ys=vx.filter(r=>r[b[0]]!=null);
+          if(!ys.length)return;
+          tr.push({type:'scatter',mode:'lines',x:ys.map(r=>DT(r.t)),
+            y:ys.map(r=>r[b[0]]),
+            line:{color:'rgba(56,189,248,'+(b[1]*0.5)+')',width:1,dash:'dot'},
+            hoverinfo:'skip',name:'',connectgaps:false});
+        });
+    }
+  }
+  if(LAYERS.vwas){
+    tr.push({type:'scatter',mode:'lines',x:sl.map(r=>DT(r.t)),y:sl.map(r=>r.cv),
+      line:{color:'#4ade80',width:1.6,dash:'dot'},
+      name:'call VWAS',hoverinfo:'name+y'});
+    tr.push({type:'scatter',mode:'lines',x:sl.map(r=>DT(r.t)),y:sl.map(r=>r.pv),
+      line:{color:'#f87171',width:1.6,dash:'dot'},
+      name:'put VWAS',hoverinfo:'name+y'});
+  }
+
+  /* RIP = both VWAS rising, FLUSH = both falling, over a ~20-min look-back.
+     Only the moment it FLIPS is marked, otherwise a trending day is all
+     arrows.
+
+     Detected OUTSIDE the VWAS block from 2026-12-12. It used to sit inside
+     it, so switching the VWAS lines off left the subtitle claiming 0 flips
+     on a day that had two -- and now that RIP/FLUSH is its own legend
+     toggle, it would have been a toggle that silently did nothing whenever
+     another layer was off. The markers are a fact about the data, not about
+     whether two dotted lines happen to be drawn. */
+  const rip=[], flush=[];
+  const LB=6;
+  let last='';
+  for(let i=LB;i<sl.length;i++){
+    const a=sl[i-LB], b=sl[i];
+    if(a.cv==null||a.pv==null||b.cv==null||b.pv==null)continue;
+    const dc=b.cv-a.cv, dp2=b.pv-a.pv;
+    const st=(dc>0&&dp2>0)?'RIP':(dc<0&&dp2<0)?'FLUSH':'';
+    if(st&&st!==last)(st==='RIP'?rip:flush).push(b);
+    last=st;
+  }
+  [[rip,'#4ade80','triangle-up','RIP'],[flush,'#f87171','triangle-down','FLUSH']]
+    .forEach(function(g){
+      if(!g[0].length||!LAYERS.rip)return;
+      tr.push({type:'scatter',mode:'markers',x:g[0].map(r=>DT(r.t)),y:g[0].map(r=>r.s),
+        marker:{symbol:g[2],size:11,color:g[1],
+                line:{width:1.2,color:'#07090e'}},
+        text:g[0].map(r=>g[3]+' · both VWAS '+(g[3]==='RIP'?'rising':'falling')+' @ '+r.t),
+        hoverinfo:'text',name:''});
+    });
+
+  const pr=(d.prints||[]).filter(x=>x.t<=p.t);
+  if(pr.length&&LAYERS.bubbles){
+    const mx=Math.max.apply(null,pr.map(x=>x.p));
+    tr.push({type:'scatter',mode:'markers',x:pr.map(x=>DT(x.t)),y:pr.map(x=>x.k),
+      marker:{size:pr.map(x=>8+30*Math.sqrt(x.p/mx)),
+        color:pr.map(x=>x.ty==='call'?'rgba(74,222,128,.40)':'rgba(248,113,113,.40)'),
+        line:{width:1,color:pr.map(x=>x.ty==='call'?'#4ade80':'#f87171')}},
+      text:pr.map(x=>x.ty.toUpperCase()+' '+x.k+'  $'+(x.p/1e6).toFixed(2)+'M  '+
+        x.side.replace('AT_','')+'  '+x.dte+'DTE'),
+      hoverinfo:'text',name:''});
+  }
+
+  const sn=d.strikes_now||[];
+  tr.push({type:'bar',orientation:'h',x:sn.map(r=>r.gex),y:sn.map(r=>r.k),
+    xaxis:'x2',yaxis:'y',width:(d.step||5)*.82,
+    marker:{color:sn.map(r=>r.gex<0?'rgba(239,68,68,.75)':'rgba(34,197,94,.75)')},
+    hovertemplate:'%{y}  %{x:.1f}M<extra></extra>',name:''});
+
+  /* ---- regime badge -------------------------------------------------------
+     The Gamma read panel's headline, moved onto the chart it describes
+     (2026-12-12). Same two colours the All Tickers badge uses, which are the
+     old screen's: cyan for positive, amber for negative. Top-left, in the
+     chart's own empty corner, so it costs no vertical space. */
+  if(p.reg){
+    const pos=p.reg==='POSITIVE';
+    anns.push({xref:'paper',x:0.012,xanchor:'left',
+      yref:'paper',y:0.985,yanchor:'top',
+      text:p.reg+' \u00b7 '+(pos?'damping':'amplifying'),
+      showarrow:false,
+      font:{size:9.5,color:pos?'#22d3ee':'#f59e0b',family:'ui-sans-serif'},
+      bgcolor:'rgba(7,9,14,.86)',
+      bordercolor:pos?'#164e5a':'#5a3d10',borderwidth:1,borderpad:3});
+  }
+
+  Plotly.react('main',tr,Object.assign({},LAY,{
+    height:520,shapes:shapes,annotations:anns,
+    xaxis:Object.assign({},AX,{domain:[0,.80],type:'date',nticks:9,
+      rangeslider:{visible:false},tickformat:'%H:%M'}),
+    xaxis2:Object.assign({},AX,{domain:[.835,1],zeroline:true,
+      title:{text:'net GEX $M',font:{size:9,color:'#4b5565'}}}),
+    yaxis:Object.assign({},AX,{side:'left',range:[YLO,YHI]}),
+    margin:{l:52,r:104,t:6,b:28}}),CFG);
+
+  /* The bar size is now per day: 1-minute where <sym>_bars_1m.csv has the
+     session (2026-12-11 onward), 2-minute for every earlier day. Say which,
+     because the same chart at two resolutions otherwise looks like the tape
+     changed character. */
+  $('#chartsub').textContent=d.bars.length+(d.bars1m?' \u00d7 1-min bars'
+      :' \u00d7 2-min bars')+' \u00b7 0DTE '+d.expiry+
+    ' \u00b7 weekly EM '+(wem?(wem.src==='real'?'real '+wem.expiry:'est. '+wem.tdays+'d'):'n/a')+
+    (sameExp?' (no 0DTE here \u2014 nearest expiry IS Friday, so both bands are one contract)':'')+
+    ' \u00b7 '+rip.length+' RIP / '+flush.length+' FLUSH flips';
+
+  const s=p.s, neg=p.reg==='NEGATIVE';
+  /* A layer that is switched ON but draws nothing reads as a broken chart.
+     The gamma flip is the usual one: _solve_zero_gamma in the scanner scans
+     +/-4% around spot for where net GEX crosses zero and returns None when it
+     never does -- on a deeply negative day there IS no flip in that band. SPX
+     had one in only 42 of 78 cycles today. Mark it absent rather than leave
+     him hunting for a line that was never drawn. */
+  /* Caveats shown on hover even when the layer IS present. The absent-note
+     mechanism below only fires when a level is missing; this one warns about
+     a level that is there but should not be trusted at face value. */
+  const CAVEAT={
+    vwap:'Noisier than a VWAP should be. A cumulative average must be '+
+         'SMOOTHER than the price it averages; measured 2026-12-10 SPX its '+
+         'per-cycle variation (sd 107) was LARGER than spot\'s (sd 80), and '+
+         '63% of steps in the afternoon reversed direction. d(spot) vs '+
+         'd(VWAP) correlates 0.66, so the SPY->SPX scaling ratio is picking '+
+         'up spot movement instead of holding a stable average. Use it for '+
+         'the trend, not for a precise level. Fixing it needs synchronised '+
+         'spot/SPY sampling in the collector.',
+    va:'A 14-day volume profile (PROFILE_DAYS = 14), not today\'s. The POC '+
+       'can sit above the session high; that is correct, not a bug.'};
+  const WHYNONE={
+    vwap:'No SPY context in this cycle, so there is no VWAP to scale. Older '+
+         'archive days predate the spy block entirely.',
+    vwband:'The sigma bands come with the VWAP; without one there is nothing '+
+           'to band.',
+    va:'The 14-day volume profile is built once a day from SPY bars. If it '+
+       'is missing, that build has not run for this session.',
+    flip:'Net GEX does not cross zero within \u00b14% of spot right now, so '+
+         'there is no flip level to draw.',
+    walls:'No wall strike reported for this cycle.',
+    magnet:'No dominant gamma strike for this cycle.'};
+  const TLN=d.timeline[TI];
+  document.querySelectorAll('#legend .lgnote').forEach(function(n){
+    const k=n.dataset.n, lab=n.parentElement;
+    const has=(k==='flip')?(TLN.flip!=null)
+             :(k==='magnet')?(TLN.mag!=null)
+             :(k==='walls')?(TLN.cw!=null||TLN.pw!=null)
+             :(k==='vwap'||k==='vwband')?(TLN.vw!=null)
+             :(k==='va')?(TLN.poc!=null)
+             :true;
+    n.textContent=has?'':'\u2014 none now';
+    if(has&&CAVEAT[k])n.textContent='\u26a0';
+    lab.classList.toggle('absent',!has);
+    lab.title=has?(CAVEAT[k]||''):(WHYNONE[k]||'');
+  });
+
+  const merged=[];
+  groups.forEach(function(gp){merged.push([gp[0][1],gp.map(x=>x[3]).join(' + ')]);});
+  const near=merged.sort((a,b)=>Math.abs(a[0]-s)-Math.abs(b[0]-s))[0];
+  /* Quote sigma against the band actually drawn -- prior close, not the open
+     anchor -- or the sentence and the shading disagree. */
+  const dc=dem&&dem.center, sig=(dc&&dem.price)?((s-dc)/dem.price):null;
+  const orNow=d.or15;
+  let orTxt='';
+  if(orNow&&orNow.complete){
+    orTxt=s>orNow.hi?' Price is <b>above</b> the opening range.'
+         :s<orNow.lo?' Price is <b>below</b> the opening range.'
+         :' Price is still <b>inside</b> the opening range.';
+  }else if(orNow){
+    orTxt=' The opening range is still forming ('+orNow.bars+
+          ' bars so far, closes '+orNow.end+'), so there is no break to call yet.';
+  }
+  $('#says-main').innerHTML=
+    'Price <b>'+fmt(s)+'</b> is '+(s>dc?'above':'below')+' yesterday\u2019s close by <b>'+
+    fmt(Math.abs(s-dc),1)+'</b> pts'+
+    (sig==null?'':', <b>'+(sig>=0?'+':'')+sig.toFixed(2)+
+      '\u03c3</b> of the daily expected move')+
+    (near?', and the nearest level is the <b>'+near[1].toLowerCase()+'</b> at <b>'+
+      fmt(near[0],0)+'</b>, '+fmt(Math.abs(s-near[0]),1)+' pts away':'')+'.'+orTxt+' '+
+    (neg?'Gamma is <span class="dn">negative</span>, so dealers hedge <b>with</b> the move \u2014 pushes tend to run.'
+        :'Gamma is <span class="up">positive</span>, so dealers hedge <b>against</b> the move \u2014 pushes tend to stall.')+
+    /* Say the flip is missing here too. The legend note is easy to miss, and
+       "the flip line is gone" is the kind of thing that reads as a bug. */
+    (TLN.flip==null
+      ? ' There is <b>no gamma flip</b> on the chart because net GEX does not '+
+        'cross zero within \u00b14% of spot \u2014 it is negative across that '+
+        'whole band, so no flip level exists to draw.'
+      : '')+
+    (offchart?' <span class="dim">'+offchart+' level'+(offchart===1?'':'s')+
+      ' sit off-scale \u2014 see the arrows at the chart edge.</span>':'');
+
+  const rows=[['spot',fmt(s)],['prev close',fmt(d.prev_close)],
+    ['open anchor',fmt(anc)],
+    ['daily EM (straddle @ open)',fmt(dem&&dem.price,2)+
+      (dem&&dem.k?'  @ K '+fmt(dem.k,0):'')],
+    ['daily EM band 1\u03c3',dem?fmt(dem.center-dem.price,0)+' \u2013 '+
+      fmt(dem.center+dem.price,0):'--'],
+    ['weekly EM',wem?fmt(wem.price,2)+'  ('+(wem.src==='real'
+      ?'real '+wem.expiry+' straddle':'est. from '+(wem.iv_from||'')+
+       ' IV, '+wem.tdays+'d')+')':'--'],
+    ['weekly EM centre',wem?fmt(wem.center,0)+'  (close '+(wem.center_date||'')+')':'--'],
+    ['opening range 08:30\u201308:45',d.or15
+      ?fmt(d.or15.lo,2)+' \u2013 '+fmt(d.or15.hi,2)+'  ('+d.or15.bars+' bars'+
+       (d.or15.complete?'':', still forming')+')':'--'],
+
+    ['session range',d.session?fmt(d.session.lo,2)+' \u2013 '+fmt(d.session.hi,2):'--'],
+    ['y-axis range',fmt(YLO,1)+' \u2013 '+fmt(YHI,1)],
+    ['call wall',fmt(p.cw,0)],['put wall',fmt(p.pw,0)],
+    ['flip',p.flip==null?'-- (not published)':fmt(p.flip,1)],
+    ['gamma magnet',fmt(p.mag,0)],['net GEX',money(p.gex)],['net DEX',money(p.dex)],
+    ['regime',p.reg],['VIX',fmt(p.vix,2)],['call VWAS',fmt(p.cv,1)],
+    ['put VWAS',fmt(p.pv,1)],['prints shown',pr.length+' of '+(d.prints||[]).length]];
+  $('#det-main').innerHTML='<table><tr><th>Field</th><th>Value</th></tr>'+
+    rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')+'</table>';
+}
+
+/* ---------------------------------------------------------------- Trend Matrix
+   Three votes -- did price, net GEX and net DEX each rise or fall over the
+   last TM_WINDOW_MIN? -- averaged into a score from -1 to +1.
+
+   The window is stated in MINUTES, not cycles. The gauge used to look back a
+   fixed 9 timeline steps, which is only ~33 min while the scanner holds a
+   ~74s cycle and silently becomes something else when the cycle changes. With
+   polling about to change, a cycle-counted window would have drifted without
+   anyone noticing.
+
+   Worth being blunt about what this is: each vote is a SIGN. A 0.05% drift
+   and a 2% move score identically, so a confident-looking "Bear" can rest on
+   noise. It is a readout of what the tape has done, not evidence of what it
+   will do. */
+/* With three sign votes the only possible scores are 0, +-0.33, +-0.67 and
+   +-1. An edge at 0.33 called a SINGLE vote with no agreement "Bear", which
+   is how a coin flip ends up in large red type. 0.67 needs at least two
+   votes agreeing and none against -- and matches the -0.67 Wall Trader
+   itself prints for a Bear verdict. */
+const TM_WINDOW_MIN=30, TM_EDGE=0.67;
+const sgn=x=>x>0?1:x<0?-1:0;
+
+function tmAt(tl,i){
+  let j=i;
+  while(j>0&&mins(tl[i].t)-mins(tl[j].t)<TM_WINDOW_MIN)j--;
+  const a=tl[j],b=tl[i];
+  const dP=b.s-a.s, dG=(b.gex||0)-(a.gex||0), dD=(b.dex||0)-(a.dex||0);
+  return {p:sgn(dP),g:sgn(dG),d:sgn(dD),dP:dP,dG:dG,dD:dD,
+          score:(sgn(dP)+sgn(dG)+sgn(dD))/3,
+          from:a.t,to:b.t,mins:mins(b.t)-mins(a.t),a:a,b:b};
+}
+
+function tmWord(s){return s>=TM_EDGE?'Bull':s<=-TM_EDGE?'Bear':'Mixed';}
+function tmCol(s){return s>=TM_EDGE?'#4ade80':s<=-TM_EDGE?'#f87171':'#94a3b8';}
+
+function fitFrame(){
+  try{
+    const fr = window.frameElement;
+    if(!fr) return;                                /* local desk: no frame */
+    /* Measure the CONTENT, not the document: documentElement.scrollHeight
+       can never report less than the frame's own height, so using it made
+       the frame a ratchet that only grew -- switching from a big tab back
+       to a small one left a screenful of dead space to scroll through. */
+    const content = document.querySelector('.wrap') || document.body;
+    const h = Math.ceil(content.getBoundingClientRect().height) + 24;
+    if(h && Math.abs(parseInt(fr.style.height || 0, 10) - h) > 8){
+      fr.style.height = h + 'px';
+      fr.setAttribute('height', h);
+    }
+  }catch(e){ /* cross-origin: leave the frame alone */ }
+}
+try{
+  if(window.frameElement && window.ResizeObserver){
+    /* the content changes height when you switch tab or a table grows */
+    new ResizeObserver(fitFrame).observe(document.documentElement);
+  }
+}catch(e){ /* observer unavailable -- the entry point still calls fitFrame */ }
+
+function drawTmat(){
+  const d=DAY[SYM],tl=d.timeline,sl=tl.slice(0,TI+1);
+  const sc=sl.map((r,i)=>tmAt(tl,i));
+  const x=sl.map(r=>DT(r.t));
+  $('#tmwin').textContent=TM_WINDOW_MIN;
+  $('#tmsub').textContent=sl.length+' cycles \u00b7 '+d.date;
+
+  /* --- bull/bear bands: contiguous runs where the score clears the edge --- */
+  const shapes=[];
+  let run=null;
+  sc.forEach(function(v,i){
+    const k=v.score>=TM_EDGE?1:v.score<=-TM_EDGE?-1:0;
+    if(run&&run.k===k){run.j=i;return;}
+    if(run&&run.k)shapes.push({type:'rect',xref:'x',yref:'paper',
+      x0:x[run.i],x1:x[Math.min(run.j+1,x.length-1)],y0:0,y1:1,layer:'below',
+      fillcolor:run.k>0?'rgba(34,197,94,.07)':'rgba(239,68,68,.07)',
+      line:{width:0}});
+    run={k:k,i:i,j:i};
+  });
+  if(run&&run.k)shapes.push({type:'rect',xref:'x',yref:'paper',
+    x0:x[run.i],x1:x[x.length-1],y0:0,y1:1,layer:'below',
+    fillcolor:run.k>0?'rgba(34,197,94,.07)':'rgba(239,68,68,.07)',
+    line:{width:0}});
+
+  const L={paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'#070910',
+    font:{color:'#8b949e',size:10,family:'ui-sans-serif'},showlegend:false,
+    xaxis:{gridcolor:'#141a24',color:'#55606f',
+           range:[x[0],x[x.length-1]]},
+    yaxis:{gridcolor:'#141a24',color:'#55606f'}};
+
+  /* --- price, gamma magnet, DEX-dominant ------------------------------- */
+  const step=(k,col,dash)=>({type:'scatter',mode:'lines',x:x,
+    y:sl.map(r=>r[k]),line:{shape:'hv',color:col,width:1.6,dash:dash},
+    name:k,hoverinfo:'name+y',connectgaps:false});
+  Plotly.react('tmchart',[
+    step('mag','#4ade80',null),
+    step('dxd','#60a5fa','dash'),
+    {type:'scatter',mode:'lines',x:x,y:sl.map(r=>r.s),
+     line:{color:'#ffffff',width:1.8},name:SYM,hoverinfo:'name+y'}],
+    Object.assign({},L,{height:300,shapes:shapes,
+      margin:{l:52,r:14,t:8,b:18}}),{displayModeBar:false,responsive:true});
+
+  /* --- the three votes, one row each ----------------------------------- */
+  Plotly.react('tmrows',[{type:'heatmap',x:x,y:['Net DEX','Net GEX','Price'],
+    z:[sc.map(v=>v.d),sc.map(v=>v.g),sc.map(v=>v.p)],
+    zmin:-1,zmax:1,showscale:false,xgap:0,ygap:3,
+    colorscale:[[0,'#ef4444'],[0.5,'#2a313d'],[1,'#22c55e']],
+    hovertemplate:'%{y}: %{z}<extra></extra>'}],
+    Object.assign({},L,{height:92,margin:{l:52,r:14,t:4,b:18},
+      yaxis:{color:'#7b8698',tickfont:{size:9.5}}}),
+    {displayModeBar:false,responsive:true});
+
+  /* --- score ribbon ----------------------------------------------------- */
+  Plotly.react('tmscore',[{type:'scatter',mode:'lines',x:x,
+    y:sc.map(v=>v.score),line:{color:'#e8edf5',width:1.5},
+    name:'score',hoverinfo:'y'}],
+    Object.assign({},L,{height:120,margin:{l:52,r:14,t:6,b:24},
+      yaxis:{range:[-1.08,1.08],gridcolor:'#141a24',color:'#55606f',
+             tickvals:[-1,-0.67,0,0.67,1]},
+      shapes:[-TM_EDGE,0,TM_EDGE].map(v=>({type:'line',xref:'paper',x0:0,x1:1,
+        yref:'y',y0:v,y1:v,
+        line:{color:v?'#39414f':'#55606f',width:1,
+              dash:v?'dot':'solid'}}))}),
+    {displayModeBar:false,responsive:true});
+
+  /* --- verdict ---------------------------------------------------------- */
+  const v=sc[sc.length-1];
+  const fm=(n)=>(n>=0?'+':'')+money(Math.abs(n)).replace('$','$');
+  const row=(k,word,col,detail)=>
+    '<div class="tmrow"><span class="tmk">'+k+'</span><span style="text-align:right">'+
+    '<b style="color:'+col+'">'+word+'</b>'+
+    '<span class="tmnum">'+detail+'</span></span></div>';
+  const dirw=(s,up,dn)=>s>0?up:s<0?dn:'Flat';
+  $('#tmvsub').textContent=v.to+' \u00b7 '+v.mins+' min window';
+  $('#tmverdict').innerHTML=
+    '<div class="tmv" style="color:'+tmCol(v.score)+'">'+tmWord(v.score)+'</div>'+
+    '<div class="dim" style="font-size:11px;margin-bottom:6px">Score '+
+      (v.score>=0?'+':'')+v.score.toFixed(2)+' of \u00b11 \u00b7 window '+
+      v.from+'\u2013'+v.to+'</div>'+
+    row('Price',dirw(v.p,'Higher','Lower'),
+        v.p>0?'#4ade80':v.p<0?'#f87171':'#94a3b8',
+        fmt(v.a.s,2)+' \u2192 '+fmt(v.b.s,2)+' ('+
+        (v.dP>=0?'+':'')+(v.dP/v.a.s*100).toFixed(2)+'%)')+
+    row('Net GEX',dirw(v.g,'Rising','Falling'),
+        v.g>0?'#4ade80':v.g<0?'#f87171':'#94a3b8',
+        money(v.a.gex)+' \u2192 '+money(v.b.gex))+
+    row('Net DEX',dirw(v.d,'Rising','Deepening'),
+        v.d>0?'#4ade80':v.d<0?'#f87171':'#94a3b8',
+        money(v.a.dex)+' \u2192 '+money(v.b.dex))+
+    row('Gamma magnet','',tmCol(0),fmt(v.b.mag,0))+
+    row('DEX dominant','',tmCol(0),fmt(v.b.dxd,0))+
+    '<div class="dim" style="font-size:10px;margin-top:9px;line-height:1.45">'+
+    'Each row contributes a <b>sign only</b>. A 0.05% move and a 2% move score '+
+    'the same, so treat this as a description of the last '+v.mins+' minutes, '+
+    'not a forecast. Untested for edge.</div>';
+}
+
+function drawGauges(){
+  const d=DAY[SYM],tl=d.timeline,p=tl[TI];
+  /* Same scorer the Trend Matrix tab uses, so the gauge and the tab can
+     never disagree about today. This replaced a fixed 9-step look-back,
+     which was ~33 min only while the cycle stayed near 74s. */
+  const tm=tmAt(tl,TI), back=tm.a;
+  const dP=tm.dP, dG=tm.dG, dD=tm.dD, sc=tm.score;
+  gauge('g1',sc,-1,1,SG([-1,-.33],[-.33,.33],[.33,1]),(sc>=0?'+':'')+sc.toFixed(2),
+        sc>.1?1:sc<-.1?-1:0);
+  const nup=[dP,dG,dD].filter(x=>x>0).length;
+  $('#c1').innerHTML=nup+' of 3 up over '+(mins(p.t)-mins(back.t))+' min — '+
+    (nup>=2?'<span class="up">leaning up</span>':'<span class="dn">leaning down</span>');
+
+  const gxb=(p.gex||0)/1e9;
+  /* negative gamma = dealers amplify = red, matching the caption below it */
+  gauge('g2',gxb,-8,8,NG([-8,-1],[-1,1],[1,8]),(gxb>=0?'+':'')+gxb.toFixed(2)+'B',
+        p.reg==='NEGATIVE'?'vol':'pin');
+  $('#c2').innerHTML=p.reg==='NEGATIVE'
+    ?'<span class="vol">Negative</span> — hedging amplifies. Moves run, stops get hit.'
+    :'<span class="pin">Positive</span> — hedging dampens. Expect pinning near walls.';
+
+  const pr=(d.prints||[]).filter(x=>x.t<=p.t);
+  const bl=pr.filter(x=>x.dir==='BULLISH').reduce((a,b)=>a+b.p,0);
+  const be=pr.filter(x=>x.dir==='BEARISH').reduce((a,b)=>a+b.p,0);
+  const lean=(bl+be)?(bl-be)/(bl+be):0;
+  gauge('g3',lean,-1,1,SG([-1,-.2],[-.2,.2],[.2,1]),(lean>=0?'+':'')+lean.toFixed(2),
+        lean>.2?1:lean<-.2?-1:0);
+  $('#c3').innerHTML='$'+(bl/1e6).toFixed(0)+'M bullish vs $'+(be/1e6).toFixed(0)+
+    'M bearish across '+pr.length+' big prints. '+
+    '<span class="wn">Sides are inferred</span>, not a real tape.';
+
+  const bars=d.bars,cut=bars.findIndex(b=>b.t>p.t);
+  const e=pExtreme(bars,(cut<0?bars.length:cut)-1);
+  const pct=x=>x==null?'--':(x*100).toFixed(0)+'%';
+  /* high probably in -> little room above -> red. Low probably in -> the
+     downside is likely done -> green. A 0.4-0.6 middle stays neutral so the
+     colour does not flap on a coin-flip reading. */
+  const lean2=(v)=>v==null?0:(v>=.6?1:v<=.4?-1:0);
+  gauge('g4',(e.hi||0)*100,0,100,SG([0,33],[33,66],[66,100]),pct(e.hi),
+        -lean2(e.hi));
+  gauge('g5',(e.lo||0)*100,0,100,SG([0,33],[33,66],[66,100]),pct(e.lo),
+        lean2(e.lo));
+  /* Say the lean in words, not only in colour. The reading is about ROOM: a
+     high that is probably already set caps the upside, and a low that is not
+     yet in leaves more downside. Both are statements about where price can
+     still go, which is what makes them bullish or bearish. */
+  const tag=(d,up,dn)=>d>0?'<b class="up">BULLISH</b> — '+up
+                     :d<0?'<b class="dn">BEARISH</b> — '+dn
+                         :'<b class="dim">NEUTRAL</b> — too close to call.';
+  $('#c4').innerHTML=tag(-lean2(e.hi),
+      'the high may not be in yet, so there is room above.',
+      'the high is probably already set, so there is little room above.')+
+    '<br>'+e.m+' min in, price sits <b>'+((e.dh*100)||0).toFixed(0)+
+    '%</b> of the day’s range off the high — in that shape the high held <b>'+
+    pct(e.hi)+'</b> of the time.';
+  $('#c5').innerHTML=tag(lean2(e.lo),
+      'the low is probably in, so the downside looks done.',
+      'the low is probably not in yet, so there is more room below.')+
+    '<br>Price sits <b>'+((e.dl*100)||0).toFixed(0)+
+    '%</b> of the range off the low — the low held <b>'+pct(e.lo)+'</b> of the time.';
+}
+
+function drawHeat(){
+  const d=DAY[SYM],h=d.heat,tl=d.timeline,p=tl[TI];
+  const cut=h.times.findIndex(t=>t>p.t), n=cut<0?h.times.length:cut;
+  /* Clamp the colour range to the 92nd percentile of |z|. A handful of strikes carry
+     GEX an order of magnitude above the rest, and letting them set the scale washed
+     every other strike to black. */
+  const zz=h.z.map(r=>r.slice(0,n));
+  const mags=zz.flat().filter(v=>v!=null).map(Math.abs).sort((a,b)=>a-b);
+  const lim=mags.length?mags[Math.floor(mags.length*.92)]||1:1;
+  const tr=[{type:'heatmap',x:h.times.slice(0,n).map(DT),y:h.strikes,z:zz,
+    colorscale:[[0,'#dc2626'],[.5,'#0b1018'],[1,'#16a34a']],
+    zmid:0,zmin:-lim,zmax:lim,showscale:false,
+    hovertemplate:'%{y} @ %{x|%H:%M}  %{z:.1f}M<extra></extra>'}];
+  const sl=tl.slice(0,TI+1);
+    /* The white price line and the three level lines sit on top of a
+       saturated red/green heatmap, where a thin dotted stroke in a mid tone
+       simply disappears. Each is drawn twice now: a dark wide stroke first,
+       then the bright line over it. The dark pass is what makes them legible,
+       because it gives the same contrast against a bright red cell as against
+       a bright green one. */
+    const halo=(xs,ys)=>({type:'scatter',mode:'lines',x:xs,y:ys,
+      line:{color:'rgba(4,6,11,.85)',width:5.5},hoverinfo:'skip',name:''});
+    const px=sl.map(r=>DT(r.t));
+    tr.push(halo(px,sl.map(r=>r.s)));
+    tr.push({type:'scatter',mode:'lines',x:px,y:sl.map(r=>r.s),
+      line:{color:'#ffffff',width:2},hoverinfo:'y',name:''});
+    ['cw','pw','flip'].forEach(function(k,i){
+      const ys=sl.map(r=>r[k]);
+      tr.push(halo(px,ys));
+      tr.push({type:'scatter',mode:'lines',x:px,y:ys,
+        line:{color:['#fca5a5','#86efac','#c4b5fd'][i],width:2.2,
+              dash:'9px,5px'},
+        hoverinfo:'skip',name:''});
+    });
+  Plotly.react('heat',tr,Object.assign({},LAY,{height:400,
+    xaxis:Object.assign({},AX,{type:'date',nticks:8,tickformat:'%H:%M'}),
+    yaxis:Object.assign({},AX,{}),margin:{l:52,r:10,t:6,b:28}}),CFG);
+
+  const sn=d.strikes_now||[];
+  const ng=sn.filter(r=>r.gex<0).reduce((a,b)=>a+b.gex,0);
+  const pg=sn.filter(r=>r.gex>0).reduce((a,b)=>a+b.gex,0);
+  $('#says-heat').innerHTML=
+    'Green rows are strikes where dealers are <b>long gamma</b> — they sell rallies and '+
+    'buy dips, so price sticks. Red rows are where they are <b>short</b> it — they chase, '+
+    'so price runs. Right now <b>$'+money(Math.abs(ng)*1e6)+'</b> sits red against <b>$'+
+    money(pg*1e6)+'</b> green, and the white line is price walking through it.';
+  $('#det-heat').innerHTML='<table><tr><th>Strike</th><th>net GEX $M</th><th>OI call</th>'+
+    '<th>OI put</th><th>Vol call</th><th>Vol put</th></tr>'+
+    sn.slice().sort((a,b)=>Math.abs(b.gex)-Math.abs(a.gex)).slice(0,14)
+      .map(r=>'<tr><td>'+fmt(r.k,0)+'</td><td class="'+(r.gex<0?'neg':'pos')+'">'+
+        fmt(r.gex,1)+'</td><td>'+(r.oic==null?'--':r.oic)+'</td><td>'+
+        (r.oip==null?'--':r.oip)+'</td><td>'+(r.vc==null?'--':r.vc)+'</td><td>'+
+        (r.vp==null?'--':r.vp)+'</td></tr>').join('')+'</table>';
+}
+
+/* Volume / open interest. Above 1x, more contracts changed hands today than
+   were open at the bell, so that strike cannot be only people closing out.
+
+   The catch, and the reason this panel has an expiry picker: at 0DTE the
+   threshold separates nothing. Measured 2026-12-10 SPX, strikes within 2% of
+   spot with OI >= 300 -- 0DTE 100% above 1x (median 25x), 1DTE 93% (2.3x),
+   4DTE 21% (0.61x). A 0DTE contract was barely listed yesterday, so its open
+   interest is a near-empty denominator and everything prints far above 1x.
+   The page therefore defaults to the LONGEST expiry, where the ratio actually
+   discriminates, and says plainly when the chosen one cannot.
+
+   Two things it never says: which SIDE opened the position -- a strike trades
+   heavily whether the big player bought or sold it -- and whether anything is
+   still open, because open interest settles overnight and does not move
+   during the session. */
+const MINOI=300, VCAP=12;
+let VEXP=null;
+function voiPick(d){
+  const V=d.vois||{}, ks=Object.keys(V).sort();
+  if(!ks.length)return null;
+  return (VEXP&&V[VEXP])?VEXP:ks[ks.length-1];   // longest by default
+}
+function drawVOI(){
+  const d=DAY[SYM], all=d.vois||{}, pick=voiPick(d);
+  const bar=$('#voiexp');
+  if(!pick){Plotly.purge('voi');bar.innerHTML='';
+    $('#says-voi').textContent='No volume/open-interest data for this ticker.';
+    return;}
+  const V=all[pick];
+  bar.innerHTML=Object.keys(all).sort().map(function(e){
+    return '<button class="xb'+(e===pick?' on':'')+'" data-e="'+e+'">'+
+      all[e].dte+'DTE</button>';}).join('');
+  bar.querySelectorAll('button').forEach(function(b){
+    b.onclick=function(){VEXP=b.dataset.e;drawVOI();};});
+
+  const now=d.timeline[TI].t;
+  let i=0; for(let j=0;j<V.times.length;j++) if(V.times[j]<=now) i=j;
+  const spot=d.timeline[TI].s;
+  const rows=V.strikes.map(function(k,j){
+    const oc=V.oic[j]||0, op=V.oip[j]||0, vc=V.vc[i][j]||0, vp=V.vp[i][j]||0;
+    return {k:k,vc:vc,vp:vp,oc:oc,op:op,
+            rc:oc>=MINOI?vc/oc:null, rp:op>=MINOI?vp/op:null};});
+  /* Scale the axis to what this expiry actually prints. A fixed 12x range was
+     right for 0DTE and squashed 4DTE -- where the ratios run 0.5 to 2 -- into
+     invisible stubs against the axis. Keep 1x comfortably on screen whatever
+     the data does, and still cap the 0DTE outliers. */
+  const seen=[];
+  rows.forEach(function(r){if(r.rc!=null)seen.push(r.rc);
+                           if(r.rp!=null)seen.push(r.rp);});
+  const peak=seen.length?Math.max.apply(null,seen):1;
+  const AXMAX=Math.max(2,Math.min(VCAP,peak*1.1));
+  const cap=v=>v==null?0:Math.min(v,AXMAX);
+
+  /* When most bars hit the cap the ratio has stopped discriminating, and
+     drawing it anyway gives a block of identical full-length bars that looks
+     authoritative and says nothing. Measured 2026-12-10 SPX: 0DTE median
+     27x, max 166x, 81% of strikes at or over the 12x cap -- against 1DTE at
+     5% and 4DTE at 0%.
+
+     Structural, not a bad day: a 0DTE contract was barely listed yesterday,
+     so open interest is a near-empty denominator. And it reads upside-down.
+     The round 50-point strikes DO hold real OI -- 7,250 had 2,484 open and
+     printed 3.3x -- while their 5-point neighbours held 375-604 and pinned
+     at the cap. The longest brightest bars were the least meaningful ones.
+
+     So when the ratio saturates, plot raw CONTRACTS instead. Volume needs no
+     denominator, and at 0DTE it answers the question actually worth asking:
+     where did today trade. Decided from the data rather than from dte==0, so
+     a thin 1DTE behaves the same way. */
+  const pinned=seen.length?seen.filter(x=>x>=AXMAX).length/seen.length:0;
+  const VOLMODE=pinned>=0.5;
+  const vols=[]; rows.forEach(function(r){vols.push(r.vp||0,r.vc||0);});
+  const vpeak=Math.max(1,Math.max.apply(null,vols));
+  const XMAX=VOLMODE?vpeak*1.04:AXMAX;
+  const xv=(r,ty)=>VOLMODE?(ty==='put'?(r.vp||0):(r.vc||0))
+                          :cap(ty==='put'?r.rp:r.rc);
+  const kf=v=>Math.abs(v)>=1000?(v/1000).toFixed(0)+'k':String(Math.round(v));
+  const tx=(r,ty)=>{const rt=ty==='put'?r.rp:r.rc, vv=ty==='put'?r.vp:r.vc,
+                          oo=ty==='put'?r.op:r.oc;
+    return rt==null?fmt(r.k,0)+' '+ty+' \u2014 only '+oo.toLocaleString()+
+             ' open, too few to judge'
+      :fmt(r.k,0)+' '+ty+' \u2014 '+vv.toLocaleString()+' traded vs '+
+       oo.toLocaleString()+' open = '+rt.toFixed(1)+'x';};
+  /* textposition:'none' matters. Setting `text` for the hover also makes
+     Plotly print it INSIDE each bar, which covered the chart in unreadable
+     labels. hoverinfo alone does not suppress that. */
+  const tr=[{type:'bar',orientation:'h',y:rows.map(r=>r.k),
+      x:rows.map(r=>-xv(r,'put')),marker:{color:'#ef4444'},
+      hoverinfo:'text',textposition:'none',
+      text:rows.map(r=>tx(r,'put')),name:''},
+    {type:'bar',orientation:'h',y:rows.map(r=>r.k),
+      x:rows.map(r=>xv(r,'call')),marker:{color:'#22c55e'},
+      hoverinfo:'text',textposition:'none',
+      text:rows.map(r=>tx(r,'call')),name:''}];
+  /* The 1x markers only mean anything in ratio mode. */
+  const sh=(VOLMODE?[]:[-1,1]).map(x=>({type:'line',x0:x,x1:x,yref:'paper',
+      y0:0,y1:1,line:{color:'#e2e8f0',width:1.4,dash:'dot'}}));
+  sh.push({type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:spot,y1:spot,
+      line:{color:'#60a5fa',width:1,dash:'dot'}});
+  Plotly.react('voi',tr,Object.assign({},LAY,{height:520,barmode:'overlay',
+    showlegend:false,shapes:sh,
+    xaxis:Object.assign({},AX,{range:[-XMAX,XMAX],
+      tickvals:VOLMODE?[-XMAX,-XMAX/2,0,XMAX/2,XMAX]:[-AXMAX,-1,0,1,AXMAX],
+      ticktext:VOLMODE?[kf(XMAX),kf(XMAX/2),'',kf(XMAX/2),kf(XMAX)]
+                      :[AXMAX.toFixed(AXMAX<10?1:0)+'x','1x','','1x',
+                        AXMAX.toFixed(AXMAX<10?1:0)+'x'],
+      title:{text:VOLMODE
+               ?'\u2190 puts    contracts traded today    calls \u2192'
+               :'\u2190 puts    volume \u00f7 open interest    calls \u2192',
+             font:{size:9,color:'#5b6679'}}}),
+    annotations:[{xref:'paper',yref:'paper',x:0.02,y:1.04,text:'PUTS',
+        showarrow:false,font:{size:9,color:'#ef4444'},xanchor:'left'},
+      {xref:'paper',yref:'paper',x:0.98,y:1.04,text:'CALLS',
+        showarrow:false,font:{size:9,color:'#22c55e'},xanchor:'right'}],
+    yaxis:Object.assign({},AX,{}),margin:{l:52,r:12,t:20,b:36}}),CFG);
+
+  const rank=[];
+  rows.forEach(function(r){
+    if(r.rp!=null)rank.push({k:r.k,ty:'put',x:r.rp,v:r.vp,o:r.op});
+    if(r.rc!=null)rank.push({k:r.k,ty:'call',x:r.rc,v:r.vc,o:r.oc});});
+  rank.sort((a,b)=>b.x-a.x);
+  const over=rank.filter(r=>r.x>1).length, t=rank[0];
+  const pct=rank.length?over/rank.length:0;
+  $('#voisub').textContent=(VOLMODE?'contracts traded':
+    'volume \u00f7 open interest')+' \u00b7 '+pick+' \u00b7 '+V.times[i];
+  if(VOLMODE){
+    /* Rank by contracts, not by the ratio -- the ratio is why we are here. */
+    const byv=rows.flatMap(r=>[{k:r.k,ty:'put',v:r.vp||0,o:r.op},
+                               {k:r.k,ty:'call',v:r.vc||0,o:r.oc}])
+                  .sort((a,b)=>b.v-a.v);
+    const top=byv.slice(0,3).filter(x=>x.v>0);
+    $('#says-voi').innerHTML='Showing <b>contracts traded</b>, not the ratio. '+
+      'At '+V.dte+'DTE the ratio separates nothing \u2014 '+
+      Math.round(pinned*100)+'% of strikes run past the '+
+      AXMAX.toFixed(0)+'x axis, because a '+V.dte+'DTE contract was barely '+
+      'listed yesterday and there is almost no open interest to divide by. '+
+      'It also reads backwards: the strikes with the <i>most</i> real '+
+      'positioning have the <i>lowest</i> ratios, so the biggest bars would '+
+      'be the emptiest strikes. Volume needs no denominator. Busiest today: '+
+      top.map(x=>'<b>'+fmt(x.k,0)+' '+x.ty+'</b> '+
+        x.v.toLocaleString()).join(' \u00b7 ')+' contracts.';}
+  else if(!t){$('#says-voi').innerHTML='No strike at this expiry has at least '+
+    MINOI+' open interest, so there is nothing here the ratio can judge.';}
+  else if(pct>=0.9){
+    /* Everything is above the line, so the line is not telling him anything.
+       Say that outright instead of letting the chart imply a finding. */
+    $('#says-voi').innerHTML='<span class="wn">Every strike here reads above '+
+      '1x</span> ('+over+' of '+rank.length+'), so at this expiry the measure '+
+      'separates nothing \u2014 a '+V.dte+'DTE contract was barely listed '+
+      'yesterday, so almost no open interest existed to divide by. Use a '+
+      'longer expiry above to see which strikes genuinely stand out. For what '+
+      'it is worth, the busiest is the <b>'+fmt(t.k,0)+' '+t.ty+'</b> at '+
+      t.v.toLocaleString()+' contracts.';}
+  else {
+    $('#says-voi').innerHTML='The heaviest new positioning is the <b>'+
+      fmt(t.k,0)+' '+t.ty+'</b> \u2014 '+t.v.toLocaleString()+
+      ' traded against '+t.o.toLocaleString()+' open, <b>'+t.x.toFixed(1)+
+      'x</b>. <b>'+over+'</b> of '+rank.length+' strikes are above 1x, so more '+
+      'has changed hands there today than was open at the bell and those '+
+      'cannot be only people closing out. This shows <b>where</b> positions '+
+      'are being built, not <b>which side</b> built them, and nothing about '+
+      'what is still open.';}
+  $('#det-voi').innerHTML='<table><tr><th>Strike</th><th>call vol</th>'+
+    '<th>call OI</th><th>x</th><th>put vol</th><th>put OI</th><th>x</th></tr>'+
+    rows.slice().sort((a,b)=>Math.max(b.rc||0,b.rp||0)-Math.max(a.rc||0,a.rp||0))
+      .slice(0,14).map(r=>'<tr><td>'+fmt(r.k,0)+'</td><td>'+
+        r.vc.toLocaleString()+'</td><td>'+r.oc.toLocaleString()+'</td><td>'+
+        (r.rc==null?'--':r.rc.toFixed(1))+'</td><td>'+r.vp.toLocaleString()+
+        '</td><td>'+r.op.toLocaleString()+'</td><td>'+
+        (r.rp==null?'--':r.rp.toFixed(1))+'</td></tr>').join('')+
+    '</table><div class="dim" style="margin-top:6px">'+pick+' \u00b7 '+V.dte+
+    'DTE \u00b7 strikes under '+MINOI+' open interest are left out \u00b7 '+
+    'open interest changed on '+V.oi_moved+' strikes today'+
+    (V.oi_moved?' \u2014 the denominator moved, treat these with care'
+               :' (frozen, as expected)')+'</div>';
+}
+
+function drawGrid(){
+  const d=DAY[SYM],spot=d.timeline[TI].s;
+  /* Follow the replay clock: pick the grid column at or before where the
+     slider sits, so the credits shown are the ones quoted at that moment
+     rather than a single frozen snapshot of the day. */
+  const G=d.grids,now=d.timeline[TI].t;
+  let gi=-1;
+  if(G&&G.times&&G.times.length){
+    for(let i=0;i<G.times.length;i++) if(G.times[i]<=now) gi=i;
+    if(gi<0) gi=0;
+  }
+  const g=(gi>=0&&G&&G.strikes[gi])
+    ? {widths:G.widths,strikes:G.strikes[gi],put:G.put[gi],call:G.call[gi]}
+    : d.grid;
+  const gts=(gi>=0&&G&&G.times[gi])?G.times[gi]:d.grid_ts.slice(11,16);
+  /* Only the OTM side of each is sellable. An in-the-money call spread pays nearly
+     the full width, which saturated the colour scale into one flat block and buried
+     the part you would actually trade. Mask the ITM half. */
+  const zput =g.strikes.map((k,i)=>g.widths.map((w,j)=>k<=spot?g.put[j][i]:null));
+  const zcall=g.strikes.map((k,i)=>g.widths.map((w,j)=>k>=spot?g.call[j][i]:null));
+  const tr=[{type:'heatmap',x:g.widths.map(String),y:g.strikes,z:zput,
+    colorscale:[[0,'#0b1018'],[.45,'#7f2a2a'],[1,'#f87171']],showscale:false,
+    xaxis:'x',yaxis:'y',hovertemplate:'put %{x}-wide @ %{y}<br>credit %{z}<extra></extra>'},
+   {type:'heatmap',x:g.widths.map(String),y:g.strikes,z:zcall,
+    colorscale:[[0,'#0b1018'],[.35,'#15803d'],[1,'#86efac']],showscale:false,
+    xaxis:'x2',yaxis:'y',hovertemplate:'call %{x}-wide @ %{y}<br>credit %{z}<extra></extra>'}];
+  /* Clip the y-axis to strikes that carry a credit on either side.
+
+     This is a thin-day guard, NOT a fix for the empty-looking top and
+     bottom. Measured 2026-12-10 it changes nothing: the clipped span is 310
+     against a full strike span of 305, because every row quotes something.
+     The blank halves are the ITM mask doing its job -- the put panel only
+     draws at or below spot and the call panel only above, so each uses half
+     the axis and together they fill it. The dark upper band is real data at
+     near-zero credit: 23% of quoted credits are under a tenth of the day's
+     maximum (min 0.05, median 11.70, max 28.00), which on a linear scale is
+     indistinguishable from background. That is honest -- a far-OTM spread
+     really does pay almost nothing -- so the scale is left alone. */
+  let klo=null,khi=null;
+  g.strikes.forEach(function(k,i){
+    const live=zput[i].some(v=>v!=null)||zcall[i].some(v=>v!=null);
+    if(!live)return;
+    if(klo==null||k<klo)klo=k;
+    if(khi==null||k>khi)khi=k;
+  });
+  const kpad=(khi!=null&&klo!=null)?Math.max(g.step,(khi-klo)*0.04):0;
+  Plotly.react('pgrid',tr,Object.assign({},LAY,{height:520,
+    shapes:[{type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:spot,y1:spot,
+      line:{color:'#60a5fa',width:1.2,dash:'dot'}}],
+    annotations:[{xref:'paper',x:.21,y:1.05,yref:'paper',text:'PUT CREDIT',
+       showarrow:false,font:{size:9.5,color:'#f87171'}},
+      {xref:'paper',x:.79,y:1.05,yref:'paper',text:'CALL CREDIT',
+       showarrow:false,font:{size:9.5,color:'#4ade80'}}],
+    xaxis:Object.assign({},AX,{domain:[0,.47],
+      title:{text:'width',font:{size:9,color:'#4b5565'}}}),
+    xaxis2:Object.assign({},AX,{domain:[.53,1],
+      title:{text:'width',font:{size:9,color:'#4b5565'}}}),
+    yaxis:Object.assign({},AX,klo==null?{}:{range:[klo-kpad,khi+kpad]}),
+    margin:{l:52,r:10,t:24,b:34}}),CFG);
+  /* The grid quotes a fixed 14:00 cycle. Mid-session that cycle does not
+     exist yet, so it falls back to the newest one and must say so --
+     otherwise a 10:41 quote reads as the 14:00 one. */
+  $('#gridsub').textContent='real bid/ask · '+gts+' · credit per 1 contract';
+
+  let best=null;
+  g.widths.forEach(function(w,j){ g.strikes.forEach(function(k,i){
+    const v=g.put[j][i]; if(v==null||k>=spot)return;
+    const r=v/w; if(!best||r>best.r)best={k:k,w:w,v:v,r:r};});});
+  $('#says-grid').innerHTML=best
+    ? 'Brighter means more credit. The best credit-per-point put spread below spot is <b>'+
+      fmt(best.k,0)+'/'+fmt(best.k-best.w,0)+'</b> — <b>$'+best.v.toFixed(2)+
+      '</b> on a '+best.w+'-wide, <b>'+(best.r*100).toFixed(0)+
+      '%</b> of the width. Read along a row to see what widening buys you.'
+    : 'No complete spread quotes inside the captured strike window.';
+  $('#det-grid').innerHTML='<table><tr><th>Strike</th>'+
+    g.widths.map(w=>'<th>P'+w+'</th>').join('')+
+    g.widths.map(w=>'<th>C'+w+'</th>').join('')+'</tr>'+
+    g.strikes.map((k,i)=>'<tr><td>'+fmt(k,0)+'</td>'+
+      g.widths.map((w,j)=>'<td class="neg">'+(g.put[j][i]==null?'--':g.put[j][i])+'</td>').join('')+
+      g.widths.map((w,j)=>'<td class="pos">'+(g.call[j][i]==null?'--':g.call[j][i])+'</td>').join('')+
+      '</tr>').join('')+'</table>';
+}
+
+/* ---------------------------------------------------------------- prints ---
+   One row open at a time; OPEN is its index in d.prints, or -1 for none. */
+let OPEN=-1, ALLPRINTS=0;
+
+/* Bullish / bearish reduces to two things: which way the contract leans, and
+   whether the print went off at the offer (a buyer lifting) or the bid (a
+   seller hitting). The log already combines them into `direction`; this
+   reconstructs the REASON so the card can say it in words. */
+function verdict(x){
+  const bought=x.side==='AT_ASK'||x.side==='ABOVE_ASK';
+  const sold  =x.side==='AT_BID'||x.side==='BELOW_BID';
+  const call  =x.ty==='call';
+  if(!bought&&!sold)
+    return {k:'neut',w:'UNKNOWN',
+      why:'Filled at the mid, so there is no way to tell buyer from seller. '+
+          'No directional read.'};
+  const bull=(call&&bought)||(!call&&sold);
+  const act=bought?'bought at the ask':'sold at the bid';
+  const why=(call?'Call ':'Put ')+act+' = '+(bull?'bullish':'bearish')+' bet. '+
+    (bought?'Someone paid up to get filled, which is the aggressive side.'
+           :'Someone hit the bid to get out or to open a short, also aggressive.');
+  return {k:bull?'bull':'bear',w:bull?'BULLISH':'BEARISH',why:why};
+}
+const TAGDOC={
+  SWEEP_LIKE:'the size arrived across several exchanges at once rather than as '+
+    'one resting order \u2014 usually someone in a hurry. Called <i>sweep-like</i> '+
+    'and not <i>sweep</i> because this feed has no exchange routing data.',
+  NEW_POSITIONING:'the volume is large next to the open interest already at that '+
+    'strike, so this looks like a position being opened rather than closed.',
+  LADDER:'several strikes in the same expiry lit up together \u2014 a position '+
+    'being built in steps, not one trade.',
+  LARGE_PRINT:'premium big enough to stand out from the day\u2019s normal flow.'};
+const SIDEDOC={AT_ASK:'bought at the ask',ABOVE_ASK:'bought above the ask',
+  AT_BID:'sold at the bid',BELOW_BID:'sold below the bid',MID:'filled at the mid'};
+
+function printSummary(x){
+  return fmt(x.k,0)+(x.ty==='call'?'C':'P')+' '+x.dte+'d $'+(x.p/1e6).toFixed(2)+'M';
+}
+
+/* Did the levels hold?  Counts what happened today instead of predicting.
+   Built after the 62-session test (2026-12-10) found the call wall held 68.9%
+   against a shuffled-day control of 67.5% -- no edge. The lesson was not
+   "drop the levels" but "stop drawing them as if each one is authoritative".
+   So this counts touches and holds per level, puts the all-level baseline
+   right above them, and lets a level earn attention by standing apart from it.
+
+   Touch/hold use the same definitions as that test (3 pts, 6 pts, 30 min) so
+   the two are comparable. Levels move during the session, so each bar is
+   tested against the level as it stood AT THAT BAR -- using the latest value
+   would be look-ahead, the same bug that inflated the replay bots. */
+const STOL=3.0, SR=6.0, SHOR=15;
+function levelsAt(d,i){
+  const p=d.timeline[i], o=d.or15||{};
+  return [['Call wall',p.cw,'#f87171'],['Put wall',p.pw,'#4ade80'],
+          ['Gamma flip',p.flip,'#a78bfa'],['Magnet',p.mag,'#fcd34d'],
+          ['DEX strike',p.dxd,'#60a5fa'],['VWAP',p.vw,'#2dd4bf'],
+          ['VWAP +1s',p.vwu1,'#38bdf8'],['VWAP -1s',p.vwl1,'#38bdf8'],
+          ['POC 14d',p.poc,'#fb923c'],['VAH 14d',p.vah,'#fdba74'],
+          ['VAL 14d',p.val,'#fdba74'],['OR high',o.hi,'#38bdf8'],
+          ['OR low',o.lo,'#38bdf8'],['Prev close',d.prev_close,'#9aa4b2']];
+}
+function drawStren(){
+  const d=DAY[SYM], bars=d.bars||[], tl=d.timeline||[];
+  if(!tl.length){$('#stren').innerHTML='';return;}
+  const cut=mins(tl[TI].t);
+  const bs=bars.filter(b=>mins(b.t)<=cut);
+  const st=levelsAt(d,TI).map(()=>({touch:0,held:0,last:null}));
+  let ci=0;
+  for(let i=0;i<bs.length-SHOR;i++){
+    const bt=mins(bs[i].t);
+    while(ci+1<tl.length && mins(tl[ci+1].t)<=bt) ci++;
+    if(mins(tl[ci].t)>bt) continue;
+    levelsAt(d,ci).forEach(function(x,k){
+      const v=x[1]; if(v==null) return;
+      if(!(bs[i].l-STOL<=v && v<=bs[i].h+STOL)) return;
+      st[k].touch++; st[k].last=bs[i].t;
+      const above=bs[i].c>v;
+      let broke=false;
+      for(let j=i+1;j<=i+SHOR;j++){
+        if(above? bs[j].l<v-SR : bs[j].h>v+SR){broke=true;break;}
+      }
+      if(!broke) st[k].held++;
+    });
+  }
+  const tot=st.reduce((a,x)=>a+x.touch,0), toth=st.reduce((a,x)=>a+x.held,0);
+  const base=tot?100*toth/tot:0;
+  const spot=tl[TI].s;
+  const rows=levelsAt(d,TI).map(function(x,k){return {n:x[0],c:x[2],v:x[1],q:st[k]};})
+             .sort((a,b)=>b.q.touch-a.q.touch);
+  let h='<table class="feed"><tr><th>Level</th><th>Now</th><th>Dist</th>'+
+        '<th>Touches</th><th>Held</th><th>Rate</th><th>vs base</th>'+
+        '<th>Last touch</th></tr>';
+  h+='<tr><td colspan="3"><b>baseline \u2014 every level today</b></td>'+
+     '<td class="mono">'+tot+'</td><td class="mono">'+toth+'</td>'+
+     '<td class="mono"><b>'+base.toFixed(0)+'%</b></td>'+
+     '<td class="dim">\u2014</td><td class="dim">\u2014</td></tr>';
+  rows.forEach(function(r){
+    const t=r.q.touch, rate=t?100*r.q.held/t:null;
+    const dv=(r.v!=null)?(r.v-spot):null;
+    /* a level is only called out when well tested AND clear of the baseline;
+       3 touches at 100% is not a finding */
+    const edge=(rate!=null&&t>=4)?rate-base:null;
+    const col=edge==null?'#6b7482':(edge>=12?'#3fb950':edge<=-12?'#f85149':'#6b7482');
+    h+='<tr><td><span style="color:'+r.c+'">\u25a0</span> '+r.n+'</td>'+
+       '<td class="mono">'+(r.v==null?'--':fmt(r.v,1))+'</td>'+
+       '<td class="mono dim">'+(dv==null?'--':(dv>0?'+':'')+fmt(dv,1))+'</td>'+
+       '<td class="mono">'+t+'</td>'+
+       '<td class="mono">'+(t?r.q.held:'--')+'</td>'+
+       '<td class="mono">'+(rate==null?'--':rate.toFixed(0)+'%')+'</td>'+
+       '<td class="mono" style="color:'+col+'">'+
+          (edge==null?(t?'thin':'\u2014'):(edge>0?'+':'')+edge.toFixed(0)+' pp')+
+       '</td><td class="mono dim">'+(r.q.last||'\u2014')+'</td></tr>';
+  });
+  $('#stren').innerHTML=h+'</table>';
+  $('#strensub').textContent=tot+' touches \u00b7 '+
+    rows.filter(r=>r.q.touch>=4).length+' levels tested enough to judge';
+}
+
+/* Regime box on the Trend Matrix tab.
+
+   Reads data/regime.json, which is OPTIONAL: the desk predates it and must
+   keep working without it, so a missing or unparseable file, or a ticker the
+   extractor could not build, degrades to one dim "no data" line and touches
+   nothing else on the page.
+
+   The "today so far" figure follows the replay slider. It takes the newest
+   regime row at or BEFORE the replay time, never a later one -- the whole
+   point of the extractor recomputing per bar would be lost if the UI then
+   reached forward for a tidier number.  "Last 5 sessions" is fixed history
+   and deliberately does not move with the slider.
+
+   Choppy is AMBER, not red. Red reads as bearish on every other panel here,
+   and a choppy tape is not bearish -- it is a different shape of market, and
+   colouring it like a sell signal would be the panel lying at a glance. */
+const RGCOL={trending:'#4ade80',choppy:'#f59e0b',random:'#9aa5b5',
+             warming:'#55606f'};
+const RGWORD={trending:'Trending',choppy:'Choppy',random:'Random',
+              warming:'Warming up'};
+const RGSAY={
+  trending:'Moves are following through more than usual today. Breakouts fit '+
+           'this tape better than fades.',
+  choppy:'Moves are giving back more than usual today. Fades and range plays '+
+         'fit this tape better than breakouts.',
+  random:'No clear regime. Moves are behaving close to random.',
+  warming:'Not enough bars yet to call the regime. It needs about 30 before '+
+          'the number means anything.'};
+
+/* One lookup, one clock, used by the Regime box, the heatmap row, the VR
+   chart and the ticker strip. They must never disagree, so none of them
+   re-implements "the row at or before the replay time". */
+function rgLook(sym){
+  const T=((REG&&REG.tickers)||{})[String(sym).toLowerCase()];
+  if(!T)return {t:null,why:'file not loaded'};
+  if(T.status!=='ok')return {t:null,
+    why:T.status==='no_data'?'no bars for this day':T.status};
+  return {t:T,why:''};
+}
+/* The replay clock: the selected symbol's cycle time at the slider. */
+function rgNow(){
+  const d=DAY[SYM];
+  return (d&&d.timeline&&d.timeline[TI])?d.timeline[TI].t:null;
+}
+/* Latest regime row AT OR BEFORE t. Never a later one -- this is the whole
+   no-lookahead rule, so it lives in exactly one place. */
+function rgAt(T,t){
+  let cur=null;
+  (T.timeline||[]).forEach(function(r){ if(t==null||r.t<=t) cur=r; });
+  return cur;
+}
+function rgNone(why){
+  $('#regsub').textContent='';
+  $('#regime').innerHTML='<div class="dim" style="font-size:12px;padding:4px 2px">'+
+    'Regime: no data'+(why?' <span style="font-size:10.5px">('+why+')</span>':'')+
+    '</div>';
+}
+function rgBlock(lab,st){
+  const k=(st&&st.state)||'warming', c=RGCOL[k]||'#9aa5b5';
+  const vr=(st&&st.vr!=null)?fmt(st.vr,2):'--';
+  const z=(st&&st.z!=null)?((st.z>0?'+':'')+fmt(st.z,1)):'--';
+  const n=(st&&st.n!=null)?st.n:0;
+  return '<div class="rg"><div class="rgh"><span>'+lab+'</span>'+
+    '<span class="rgv">VR '+vr+'</span></div>'+
+    '<div class="rgs" style="color:'+c+'">'+(RGWORD[k]||'--')+'</div>'+
+    '<div class="rgm">z '+z+' \u00b7 '+n+' bar'+(n===1?'':'s')+'</div></div>';
+}
+function drawRegime(){
+  const el=$('#regime'); if(!el) return;
+  const lk=rgLook(SYM);
+  if(!lk.t){rgNone(lk.why);return;}
+  const T=lk.t, cur=rgAt(T,rgNow());
+  const say=RGSAY[(cur&&cur.state)||'warming']||'';
+  $('#regsub').textContent=(cur?cur.t:'')+
+    ((REG.meta&&REG.meta.q)?' \u00b7 VR('+REG.meta.q+')':'');
+  el.innerHTML=rgBlock('Today so far',cur)+
+    rgBlock('Last 5 sessions',T.last5)+
+    '<div class="rgsay">'+say+'</div>'+
+    '<div class="rgfoot">Describes the tape so far, not a forecast. '+
+    'Regime filter, untested for edge.</div>';
+}
+
+/* ---------------------------------------------------------------------
+   Regime visuals on the Trend Matrix tab: a 4th heatmap row, a VR line
+   chart, and the 9-ticker strip. All three read rgAt(), so none of them
+   can show a row later than the replay time.
+
+   The regime row is its OWN heatmap, not a 4th row bolted onto the vote
+   matrix. The votes are a continuous -1..+1 scale; regime is four named
+   states. Sharing one z-matrix would force one colorscale onto both and
+   change how the three votes render, which is exactly what must not
+   happen. Two charts, same left/right margins, same x range: the columns
+   line up because the plot areas are identical widths.
+   --------------------------------------------------------------------- */
+const RGCODE={warming:0,random:1,choppy:2,trending:3};
+/* Random is a LIGHTER grey than the vote rows' "mixed" #2a313d, so a random
+   regime never reads as a missing or zero vote. Warming/no-data is darker
+   than everything, barely above the plot background: absence, not a state. */
+const RGHEAT={warming:'#1b2230',random:'#5b6675',choppy:'#f59e0b',
+              trending:'#22c55e'};
+const RGSCALE=[[0,RGHEAT.warming],[1/6,RGHEAT.warming],
+               [1/6,RGHEAT.random],[0.5,RGHEAT.random],
+               [0.5,RGHEAT.choppy],[5/6,RGHEAT.choppy],
+               [5/6,RGHEAT.trending],[1,RGHEAT.trending]];
+const VRLO=0.4,VRHI=1.6;   /* fixed, so scrubbing never rescales the chart */
+
+/* Same frame as drawTmat's L. Kept separate rather than hoisted out of
+   drawTmat, so nothing about how the existing three charts render moves. */
+function tmBase(x0,x1){
+  return {paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'#070910',
+    font:{color:'#8b949e',size:10,family:'ui-sans-serif'},showlegend:false,
+    xaxis:{gridcolor:'#141a24',color:'#55606f',range:[x0,x1]},
+    yaxis:{gridcolor:'#141a24',color:'#55606f'}};
+}
+function rgHost(id){
+  const el=$('#'+id);
+  if(el&&el.firstChild&&el.firstChild.className==='rgnone'){
+    el.innerHTML='';
+  }
+  return el;
+}
+function rgPlotNone(id,why){
+  const el=$('#'+id); if(!el)return;
+  if(el.data)Plotly.purge(id);
+  el.innerHTML='<div class="rgnone">no data'+
+    (why?' <span style="font-size:10px">('+why+')</span>':'')+'</div>';
+}
+
+/* --- 4th heatmap row --------------------------------------------------- */
+function drawRgRow(){
+  if(!$('#tmreg'))return;
+  const lk=rgLook(SYM);
+  if(!lk.t){rgPlotNone('tmreg',lk.why);$('#tmreglg').innerHTML='';return;}
+  const sl=DAY[SYM].timeline.slice(0,TI+1);
+  const x=sl.map(function(r){return DT(r.t);});
+  const rows=sl.map(function(r){return rgAt(lk.t,r.t);});
+  const z=rows.map(function(r){return RGCODE[(r&&r.state)||'warming'];});
+  const cd=rows.map(function(r){return [
+    r?(RGWORD[r.state]||'--'):'Warming up',
+    (r&&r.vr!=null)?fmt(r.vr,2):'--',
+    (r&&r.z!=null)?((r.z>0?'+':'')+fmt(r.z,1)):'--',
+    (r&&r.n!=null)?r.n:0];});
+  rgHost('tmreg');
+  Plotly.react('tmreg',[{type:'heatmap',x:x,y:['Regime'],z:[z],customdata:[cd],
+    zmin:0,zmax:3,showscale:false,xgap:0,ygap:0,colorscale:RGSCALE,
+    hovertemplate:'%{customdata[0]}<br>VR %{customdata[1]} · '+
+      'z %{customdata[2]} · %{customdata[3]} bars<extra></extra>'}],
+    Object.assign({},tmBase(x[0],x[x.length-1]),
+      {height:40,margin:{l:52,r:14,t:4,b:6},
+       xaxis:{gridcolor:'#141a24',color:'#55606f',showticklabels:false,
+              range:[x[0],x[x.length-1]]},
+       yaxis:{color:'#60a5fa',tickfont:{size:9.5,color:'#60a5fa'}}}),
+    {displayModeBar:false,responsive:true});
+  const sw=function(c,lab,bd){return '<span><i style="background:'+c+
+    (bd?';border:1px solid #232a36':'')+'"></i>'+lab+'</span>';};
+  $('#tmreglg').innerHTML=
+    sw(RGHEAT.trending,'Trending (VR&gt;1, clear)')+
+    sw(RGHEAT.choppy,'Choppy (VR&lt;1, clear)')+
+    sw(RGHEAT.random,'Random')+
+    sw(RGHEAT.warming,'Warming up (&lt;30 bars)',1);
+}
+
+/* --- VR line, with the 1 +/- 1.5 SE band ------------------------------- */
+function drawRgVr(){
+  if(!$('#tmvr'))return;
+  const lk=rgLook(SYM);
+  const sub=$('#tmvrsub');
+  if(!lk.t){rgPlotNone('tmvr',lk.why);if(sub)sub.textContent='';return;}
+  const sl=DAY[SYM].timeline.slice(0,TI+1);
+  const x0=DT(sl[0].t),x1=DT(sl[sl.length-1].t);
+  const now=sl[sl.length-1].t;
+  const rows=(lk.t.timeline||[]).filter(function(r){return r.t<=now;});
+  if(!rows.length){rgPlotNone('tmvr','no bars before '+now);
+    if(sub)sub.textContent='';return;}
+  const X=rows.map(function(r){return DT(r.t);});
+  const Y=rows.map(function(r){return r.vr;});
+  const CD=rows.map(function(r){return [
+    RGWORD[r.state]||'--',
+    (r.z!=null)?((r.z>0?'+':'')+fmt(r.z,1)):'--', r.n];});
+  /* The band needs a continuous run; SE is null only for the first few
+     bars, before there is a single complete q-window. */
+  const bb=rows.filter(function(r){return r.se!=null;});
+  const bx=bb.map(function(r){return DT(r.t);});
+  const up=bb.map(function(r){return Math.min(VRHI,1+1.5*r.se);});
+  const dn=bb.map(function(r){return Math.max(VRLO,1-1.5*r.se);});
+  const flat=function(xs,v){return xs.map(function(){return v;});};
+  const ghost=function(xs,ys,fill,col){return {type:'scatter',mode:'lines',
+    x:xs,y:ys,line:{width:0,color:'rgba(0,0,0,0)'},fill:fill||'none',
+    fillcolor:col,hoverinfo:'skip',showlegend:false};};
+
+  const tr=[];
+  if(bb.length){
+    /* tint outside the band: green above, amber below. fill:'tonexty'
+       fills back to the PREVIOUS trace, so each pair is (edge, limit). */
+    tr.push(ghost(bx,up));
+    tr.push(ghost(bx,flat(bx,VRHI),'tonexty','rgba(34,197,94,.075)'));
+    tr.push(ghost(bx,dn));
+    tr.push(ghost(bx,flat(bx,VRLO),'tonexty','rgba(245,158,11,.075)'));
+    /* the band itself, with drawn edges. Early in the session 1 +/- 1.5 SE
+       covers the whole y range -- which is the honest picture, the number
+       means nothing yet -- but a fill alone then just washes the plot. The
+       edges show you where the band is even while it is clipped. */
+    const edge={color:'#3d4756',width:1,dash:'dot'};
+    tr.push({type:'scatter',mode:'lines',x:bx,y:dn,line:edge,
+             hoverinfo:'skip',showlegend:false});
+    tr.push({type:'scatter',mode:'lines',x:bx,y:up,line:edge,fill:'tonexty',
+             fillcolor:'rgba(120,132,150,.10)',hoverinfo:'skip',
+             showlegend:false});
+  }
+  tr.push({type:'scatter',mode:'lines',x:X,y:Y,connectgaps:false,
+    line:{color:'#e8edf5',width:1.6},customdata:CD,
+    hovertemplate:'VR %{y:.2f} · %{customdata[0]}<br>'+
+      'z %{customdata[1]} · %{customdata[2]} bars<extra></extra>'});
+
+  const shapes=[{type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:1,y1:1,
+    line:{color:'#55606f',width:1}}];
+  const ann=[];
+  /* grey out the warming-up stretch: n < 30, where the number means nothing */
+  let wlast=-1;
+  rows.forEach(function(r,i){if(r.state==='warming')wlast=i;});
+  if(wlast>=0){
+    shapes.unshift({type:'rect',xref:'x',yref:'paper',layer:'below',
+      x0:x0,x1:X[Math.min(wlast+1,X.length-1)],y0:0,y1:1,
+      fillcolor:'rgba(255,255,255,.035)',line:{width:0}});
+    ann.push({x:x0,y:1,xref:'x',yref:'paper',text:'warming up',
+      showarrow:false,xanchor:'left',yanchor:'top',
+      font:{size:9,color:'#4b5565'},xshift:4,yshift:-3});
+  }
+  rgHost('tmvr');
+  Plotly.react('tmvr',tr,Object.assign({},tmBase(x0,x1),
+    {height:168,margin:{l:52,r:14,t:6,b:24},shapes:shapes,annotations:ann,
+     yaxis:{range:[VRLO,VRHI],gridcolor:'#141a24',color:'#55606f',
+            tickvals:[0.5,0.75,1,1.25,1.5]}}),
+    {displayModeBar:false,responsive:true});
+  const cur=rows[rows.length-1];
+  if(sub)sub.textContent=cur.t+' · band 1 ± 1.5 SE';
+}
+
+/* --- 9-ticker strip ---------------------------------------------------- */
+/* =====================================================================
+   The engine OPINION panels: signal banner, lean meter + reasons,
+   ticker chips, gamma sentence.
+
+   Every number here is READ from the archive, never recomputed -- these
+   are the values the old dashboard showed at that cycle. See
+   extract_day.opinion(). The one exception is the gamma sentence, which
+   the engine never stored because it is a pure function of four fields
+   the archive does have; gammaSay() below is a line-for-line port of
+   ticker_scanner._read() and is tested against it.
+   ===================================================================== */
+
+/* The reason notes come out of a CSV the engine writes, so they are not
+   hostile -- but they are text going into innerHTML, and one stray "<" would
+   silently eat the rest of the list. Escape rather than trust. */
+function esc(x){
+  return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* Python's format() rounds half to EVEN; JS toFixed rounds half away from
+   zero. They differ on exact ties, which are reachable here: a zero_gamma of
+   7326.5 renders 7326 in Python and 7327 in JS. The sentence is meant to read
+   identically to the old screen, so match Python, not JS. */
+function pyFixed(x,nd){
+  /* Python raises on a null here, so this branch is unreachable in
+     practice -- checked across 2,853 archived cycles, a POSITIVE regime
+     never had a null wall. Print a dash rather than the word "null"
+     if that ever changes. */
+  if(x==null||!isFinite(x))return '--';
+  const m=Math.pow(10,nd),v=x*m,fl=Math.floor(v),diff=v-fl;
+  let n;
+  if(Math.abs(diff-0.5)<1e-9)n=(fl%2===0)?fl:fl+1;    /* exact tie -> even */
+  else n=Math.round(v);
+  let out=(n/m).toFixed(nd);
+  if(out==='-'+(0).toFixed(nd))out=(0).toFixed(nd);   /* never "-0.00" */
+  return out;
+}
+function pySigned(x,nd){
+  const t=pyFixed(x,nd);
+  return (t.charAt(0)==='-')?t:'+'+t;
+}
+
+/* Port of ticker_scanner._read(). Same branches, same wording, same number
+   formats. `conf` is the ticker's GEX confidence ("" for an index preset,
+   "medium" for an ETF one), carried per symbol as day.json `gexconf`. */
+function gammaSay(reg,flip,cw,pw,spot,conf){
+  if(spot==null)return null;
+  const parts=[];
+  const tail=conf?(' ('+conf+'-confidence GEX for this name)'):'';
+  if(reg==='POSITIVE'&&(flip==null||spot>=flip)){
+    parts.push('Positive gamma - dealers dampen'+tail+'. Expect range / '+
+      'mean-reversion; fade extremes toward call wall '+pyFixed(cw,0)+
+      ' / put wall '+pyFixed(pw,0)+'.');
+  }else{
+    parts.push('Negative gamma - dealers amplify'+tail+'. Moves trend and '+
+      'can air-pocket; trade with momentum, size down.');
+  }
+  if(flip){                        /* falsy for null AND 0, exactly as Python */
+    const dv=(spot-flip)/spot*100;
+    parts.push('Spot is '+pySigned(dv,2)+'% vs the '+pyFixed(flip,0)+' flip'+
+      ((dv>=0&&dv<0.25)?' (a break below turns amplifying).'
+       :(dv>-0.25&&dv<0)?' (a break above turns dampening).':'.'));
+  }
+  [[cw,'call wall'],[pw,'put wall']].forEach(function(g){
+    if(g[0]&&Math.abs(spot-g[0])/spot<0.0015)
+      parts.push('Pinned to the '+g[1]+' '+pyFixed(g[0],0)+'.');
+  });
+  return parts.join(' ');
+}
+
+/* The lean score is capped at +/-10 (config_scanner), so the track is fixed at
+   -10..+10. The fixed track is the point: a marker that means the same thing
+   at every cycle is what makes it readable while scrubbing. */
+const LNCAP=10;
+
+/* The cycle the slider is on, for the selected symbol. */
+function opNow(){
+  const d=DAY[SYM];
+  return (d&&d.timeline&&d.timeline[TI])?d.timeline[TI]:null;
+}
+/* The same moment for ANOTHER symbol, matched on clock time and never looking
+   past the slider -- the chips have to agree with the panel. */
+function opAt(sy,t){
+  const d=DAY[sy];
+  if(!d||!d.timeline||!d.timeline.length||t==null)return null;
+  let cur=null;
+  d.timeline.forEach(function(r){ if(r.t<=t) cur=r; });
+  return cur;
+}
+
+/* =====================================================================
+   Expected move -- the old screen's three-horizon table.
+
+   The straddle price IS the expected move in the sense traders use the
+   phrase: it is the MEAN ABSOLUTE move, so about 57% of closes land inside
+   it, not 68%. One sigma is the straddle divided by sqrt(2/pi), a quarter
+   wider. Both are shown, labelled, because calling the straddle a 68% band
+   is the usual way this number gets misread.
+
+   The engine stores `em` once per fetched quote and re-anchors only the
+   bands on the live spot each cycle. This does the same arithmetic in the
+   same order, so the page is not a second implementation of the maths --
+   it is the same step the engine performs on a cache hit. See
+   extract/em_table.py for why the table is rebuilt this way at all.
+   ===================================================================== */
+
+const MAD_COEF=Math.sqrt(2/Math.PI);   /* 0.7978845608 -- expected_move._MAD_COEF */
+
+/* Python rounds half to EVEN, JS half away from zero. The engine rounds every
+   band to 2dp in Python before it ever reaches a screen, so round the Python
+   way first and only then format. */
+function pyRound(x,nd){
+  if(x==null||!isFinite(x))return null;
+  const m=Math.pow(10,nd),v=x*m,fl=Math.floor(v),d=v-fl;
+  const n=(Math.abs(d-0.5)<1e-9)?((fl%2===0)?fl:fl+1):Math.round(v);
+  return n/m;
+}
+
+/* One horizon, shaped exactly like the old state's em[horizon], so the two
+   renderers can be fed the same object and diffed. */
+function emHorizon(head,q,spot,age){
+  if(!head||!q||spot==null)return null;
+  const em=q[1], sig=pyRound(em/MAD_COEF,2);
+  return {
+    expiration:head.exp, dte:head.dte, label:head.lab, exact:head.ex,
+    em:em, em_pct:q[2], iv_pct:q[3],
+    lo:pyRound(spot-em,2), hi:pyRound(spot+em,2),
+    sigma1:sig, sigma1_lo:pyRound(spot-sig,2), sigma1_hi:pyRound(spot+sig,2),
+    cache_age_sec:age
+  };
+}
+
+/* The whole `expected_move` block for one cycle, from day.json's emt. */
+function emBlock(emt,t){
+  if(!emt||!emt.cyc)return null;
+  const c=emt.cyc[t];
+  if(!c)return null;
+  const out={spot:c.s};
+  [['daily','d'],['weekly','w'],['monthly','m']].forEach(function(p){
+    const ref=c[p[1]];
+    if(!ref)return;
+    const q=((emt.q||{})[p[0]]||[])[ref[0]];
+    const h=emHorizon((emt.head||{})[p[0]],q,c.s,ref[1]);
+    if(h)out[p[0]]=h;
+  });
+  if(out.daily&&emt.open)out.daily.open=emt.open;
+  return out;
+}
+
+const EM_H=[['daily','Daily','#a371f7'],['weekly','Weekly','#58a6ff'],
+            ['monthly','Monthly','#d29922']];
+
+/* Renders the same cells, in the same order, with the same number formats as
+   dashboard.html's drawExpectedMove. Tested against it. */
+function emTableHTML(em){
+  const rows=EM_H.filter(function(r){return em[r[0]];});
+  if(!rows.length)return '';
+  return '<table class="emt"><thead><tr>'+
+    '<th>Horizon</th><th>Expiry</th><th class="n">DTE</th>'+
+    '<th class="n">ATM straddle</th><th class="n">%</th>'+
+    '<th>Range &mdash; straddle (~57%)</th>'+
+    '<th>Range &mdash; 1&sigma; (~68%)</th>'+
+    '<th class="n">ATM IV</th></tr></thead><tbody>'+
+    rows.map(function(r){
+      const k=r[0],h=em[k];
+      /* the old screen only tags an age past a minute: under that the quote
+         is this cycle's and saying so is noise */
+      const age=(h.cache_age_sec!=null&&h.cache_age_sec>60)
+        ? ' <span class="dim">('+Math.round(h.cache_age_sec/60)+'m old)</span>':'';
+      const warn=h.exact===false
+        ? ' <span class="dim" title="no expiry at this horizon &mdash; this is'+
+          ' the nearest one">&#9888;</span>':'';
+      return '<tr><td class="emh" style="color:'+r[2]+'">'+esc(h.label||r[1])+
+        warn+age+'</td>'+
+        '<td>'+esc(h.expiration)+'</td>'+
+        '<td class="n">'+h.dte+'</td>'+
+        '<td class="n">&plusmn;'+h.em.toFixed(2)+'</td>'+
+        '<td class="n">'+h.em_pct.toFixed(2)+'%</td>'+
+        '<td>'+h.lo.toFixed(0)+' &ndash; '+h.hi.toFixed(0)+'</td>'+
+        '<td>'+h.sigma1_lo.toFixed(0)+' &ndash; '+h.sigma1_hi.toFixed(0)+'</td>'+
+        '<td class="n">'+(h.iv_pct!=null?h.iv_pct.toFixed(1)+'%':'--')+'</td>'+
+        '</tr>';
+    }).join('')+'</tbody></table>';
+}
+
+/* The footnotes. Same three sentences, same conditions, as the old screen. */
+function emNoteHTML(em,vix){
+  const d=em.daily, op=d&&d.open, bits=[];
+  if(op){
+    bits.push('Opening daily band <b>'+op.lo.toFixed(0)+' &ndash; '+
+      op.hi.toFixed(0)+'</b> (&plusmn;'+op.em.toFixed(0)+' from the open at '+
+      op.anchor.toFixed(0)+'). That one does not decay, so it is the band to '+
+      'judge the day\u2019s actual high and low against.');
+    if(op.gap!=null)
+      bits.push('Overnight gap <b>'+(op.gap>=0?'+':'')+op.gap.toFixed(0)+
+        '</b> from the prior close '+op.prev.toFixed(0)+
+        ' \u2014 shown beside the band, not inside it: the straddle is first '+
+        'quoted at 08:30, after the gap has happened, so it never priced it.');
+  }
+  if(d)bits.push('The live band shrinks through the session as the straddle '+
+    'loses time value: it prices the move still to come, not the whole day.');
+  if(em.monthly&&em.monthly.iv_pct!=null&&vix!=null)
+    bits.push('Monthly ATM IV '+em.monthly.iv_pct.toFixed(1)+'% vs VIX '+vix+
+      ' \u2014 ATM sits below VIX normally, because VIX prices the whole '+
+      'strip including put skew.');
+  return bits.join('<br>');
+}
+
+function drawEM(){
+  const el=$('#embody'); if(!el)return;
+  const sub=$('#emsub');
+  const p=opNow(), d=DAY[SYM];
+  const em=p?emBlock(d&&d.emt,p.t):null;
+  if(!em||!EM_H.some(function(r){return em[r[0]];})){
+    el.innerHTML='<div class="lnnone">no expected-move data for this cycle</div>';
+    if(sub)sub.textContent='';
+    return;
+  }
+  if(sub)sub.textContent='anchored at spot '+em.spot;
+  el.innerHTML=emTableHTML(em)+
+    '<div class="emnote">'+emNoteHTML(em,p.vix)+'</div>';
+}
+
+/* =====================================================================
+   The rest of the old screen's one-ticker panels: the tile row, the
+   alerts feed, and the signal log.
+
+   Everything here comes from <sym>_gex_log.csv, <sym>_features_log.csv,
+   <sym>_signal_log.csv and alert_history.csv -- files the archive does
+   not duplicate. See extract/cycle_csv.py and extract/extract_alerts.py.
+   ===================================================================== */
+
+/* dashboard.html's money(), to the digit. walldesk already has a money() of
+   its own and it is NOT the same -- it shows one decimal on millions where
+   the old screen shows two -- so this is a second function rather than a
+   change to the first, which the GEX and DEX tiles have always used. These
+   tiles are meant to read exactly like the old screen's. */
+function dollars(n){
+  if(n==null||!isFinite(n))return '--';
+  const a=Math.abs(n);
+  if(a>=1e9)return (n/1e9).toFixed(2)+'B';
+  if(a>=1e6)return (n/1e6).toFixed(2)+'M';
+  if(a>=1e3)return (n/1e3).toFixed(0)+'k';
+  return n.toFixed(0);
+}
+function signedDollars(n){return (n>=0?'+$':'-$')+dollars(Math.abs(n));}
+
+function tile(k,v,cls,sub){
+  return '<div class="ptile"><div class="k">'+k+'</div>'+
+    '<div class="v'+(cls?' '+cls:'')+'">'+v+'</div>'+
+    (sub?'<div class="s">'+sub+'</div>':'')+'</div>';
+}
+
+/* The large-print bar, as the old screen's threshinfo line read it.
+   Eight tickers use a fixed premium_alert_usd; USO runs a 90th-percentile
+   bar over the session's prints and falls back to the fixed one until it
+   has 20 samples. See extract/cycle_csv.threshold. */
+function drawThresh(){
+  const el=$('#threshinfo'); if(!el)return;
+  const d=DAY[SYM], th=d&&d.thr, p=opNow();
+  if(!th){el.textContent='';return;}
+  if(th.mode!=='adaptive'){
+    el.innerHTML='large-print bar: $'+dollars(th.alert)+' (fixed)';
+    return;
+  }
+  const c=p&&th.cyc?th.cyc[p.t]:null;
+  if(!c){el.innerHTML='large-print bar: $'+dollars(th.alert)+
+    ' (adaptive, no reading at this cycle)';return;}
+  el.innerHTML='large-print bar: $'+dollars(c[0])+' (adaptive, p'+th.pct+
+    ', n='+c[1]+(c[2]?'':' \u00b7 warming up, using the fixed fallback')+')'+
+    (th.overflow?' <span title="'+esc(th.overflow)+'">\u26a0</span>':'');
+}
+
+/* =====================================================================
+   All Tickers -- the old screen's 9-card grid.
+
+   Its own TAB rather than a panel on Market. The old dashboard treated
+   this as a mode: the grid WAS the home view and you clicked into one
+   ticker. A tab keeps that zoom-out / zoom-in relationship, and the
+   Market tab is already long enough that a nine-card block on top of it
+   would push the chart off the screen. The lean chips at the top of
+   Market cover the quick cross-ticker glance; this is the deep one.
+
+   Every card follows the replay slider, matched on clock time, exactly
+   like the chips.
+   ===================================================================== */
+
+const FLOW_WIN_MIN=60;   /* dashboard.html's FLOW_WIN_MIN */
+
+/* dashboard.html's windowFacts(), with the flow summed in Python instead
+   of in the page -- see extract/cycle_csv.flow_window for why. Same
+   thresholds (2% of the opening EM), same three states. */
+function windowFacts(sy,c){
+  const d=DAY[sy];
+  const em=(d&&d.emt&&d.emt.open)?d.emt.open.em:null;
+  if(!em||!(em>0)||!c||c.s==null)return null;
+  const bars=(d&&d.bars)||[];
+  if(!bars.length)return null;
+  /* the bar FLOW_WIN_MIN before this cycle; bars are HH:MM strings */
+  const endM=mins(c.t), cutM=endM-FLOW_WIN_MIN;
+  let ref=bars[0];
+  for(let i=bars.length-1;i>=0;i--){
+    if(mins(bars[i].t)>endM)continue;
+    ref=bars[i];
+    if(mins(bars[i].t)<=cutM)break;
+  }
+  const pv=(c.s-ref.c)/em;
+  const net=c.wfl!=null?c.wfl:0, cnt=c.wfc!=null?c.wfc:0;
+  const pDir=pv>0.02?'up':pv<-0.02?'down':'flat';
+  const fDir=cnt===0?null:net>0?'up':net<0?'down':null;
+  const state=(!cnt)?'none'
+    :(pDir==='flat'||fDir===null)?'none'
+    :(pDir===fDir?'agree':'diverge');
+  return {pv:pv,net:net,cnt:cnt,pDir:pDir,fDir:fDir,state:state};
+}
+
+function gcRow(k,v,cls){
+  return '<div class="gcr"><span class="gk">'+k+'</span>'+
+    '<span class="gv'+(cls?' '+cls:'')+'">'+v+'</span></div>';
+}
+
+function drawAllTickers(){
+  const el=$('#atgrid'); if(!el)return;
+  const here=opNow(), now=here?here.t:null;
+  const sub=$('#atsub');
+  if(sub)sub.textContent=now?('all nine at '+now+' CT'):'';
+  if(!now){el.innerHTML='<div class="lnnone">no data</div>';return;}
+
+  el.innerHTML=Object.keys(DAY).map(function(sy){
+    const d=DAY[sy], c=opAt(sy,now);
+    if(!c)return '<div class="gcard nd"><div class="gch"><b>'+sy+
+      '</b></div><div class="lnnone">no data at this time</div></div>';
+
+    const prev=d.prev_close;
+    const chg=(prev!=null&&c.s!=null)?c.s-prev:null;
+    const chgp=(chg!=null&&prev)?chg/prev*100:null;
+    const up=chg!=null&&chg>0, dn=chg!=null&&chg<0;
+
+    let h='<div class="gcard'+(sy===SYM?' on':'')+'" data-sym="'+sy+'">';
+    h+='<div class="gch"><b>'+sy+'</b>'+
+      '<span class="gpx '+(up?'up':dn?'dn':'')+'">'+fmt(c.s,2)+'</span>'+
+      (chg!=null?'<span class="gchg '+(up?'up':dn?'dn':'')+'">'+
+        (chg>=0?'+':'')+fmt(chg,2)+
+        (chgp!=null?' ('+(chgp>=0?'+':'')+chgp.toFixed(2)+'%)':'')+
+        '</span>':'')+'</div>';
+
+    /* The gamma regime. The lean number, the lean label, the miniature
+       signal banner and the momentum bar all stood here until 2026-12-12
+       and came off with their full-size versions on the Market tab -- same
+       score, same coin flip, nine times over. The card now carries only
+       things that are measured rather than predicted. */
+    const reg=c.reg||'--';
+    h+='<div class="gtop">'+
+      '<span class="greg '+(reg==='POSITIVE'?'pos':reg==='NEGATIVE'?'neg':'')+
+        '">'+esc(reg)+' GAMMA</span>'+
+      '</div>';
+
+    h+='<div class="gcrs">';
+    h+=gcRow('net GEX', c.gex!=null?money(c.gex):'--');
+    h+=gcRow('call / put wall',
+      (c.cw!=null?fmt(c.cw,0):'--')+' / '+(c.pw!=null?fmt(c.pw,0):'--'));
+    h+=gcRow('flip', c.flip!=null?fmt(c.flip,0):'--',
+      c.flip==null?'nd':'');
+
+    /* expected move caption, from the same table the Market tab shows */
+    const em=emBlock(d&&d.emt,c.t);
+    if(em&&em.daily)
+      h+=gcRow('daily EM', '\u00b1'+em.daily.em.toFixed(2)+
+        ' ('+em.daily.em_pct.toFixed(2)+'%)');
+
+    /* the flow window and its AGREE / DIVERGE read */
+    const w=windowFacts(sy,c);
+    if(w){
+      const col=function(x){return x==='up'?'up':x==='down'?'dn':'';};
+      h+=gcRow(FLOW_WIN_MIN+'m price / flow',
+        '<span class="'+col(w.pDir)+'">'+(w.pv*100>=0?'+':'')+
+        (w.pv*100).toFixed(0)+'% EM</span> \u00b7 '+
+        (w.cnt?'<span class="'+col(w.fDir)+'">'+(w.net>=0?'+$':'-$')+
+          dollars(Math.abs(w.net))+'</span>':'<span class="nd">no prints</span>')+
+        (w.state==='diverge'?' <span class="wtag dv">DIVERGE</span>'
+         :w.state==='agree'?' <span class="wtag ag">AGREE</span>':''));
+    }
+
+    /* alerts so far today, and the last whale print */
+    const al=((ALR&&ALR.tickers)||{})[sy]||[];
+    const na=al.filter(function(a){return a.t.slice(0,5)<=now;}).length;
+    h+=gcRow('alerts today', String(na), na?'up':'nd');
+    const pr=((d.prints)||[]).filter(function(x){return x.t<=now;})
+      .sort(function(a,b){return a.t<b.t?1:-1;})[0];
+    h+=gcRow('last whale', pr
+      ? pr.t+' '+esc(pr.ty||'')+' '+fmt(pr.k,0)+' $'+dollars(pr.p)
+      : '--', pr?'':'nd');
+    h+='</div></div>';
+    return h;
+  }).join('');
+
+  el.querySelectorAll('.gcard').forEach(function(c){
+    c.onclick=function(){
+      const sy=c.dataset.sym;
+      if(!sy||!DAY[sy])return;
+      if(sy!==SYM){
+        /* hold the replay position, exactly as the chips do. setSym jumps
+           to the latest cycle and renders there, so TI has to be put back
+           AND re-rendered -- switching the tab alone does not redraw, which
+           left the card's 10:03 opening on the day's closing numbers. */
+        const keep=TI;
+        setSym(sy);
+        if(keep<DAY[sy].timeline.length&&keep!==TI){
+          TI=keep;$('#slider').value=TI;render();
+        }
+      }
+      /* clicking a card means "show me this one", so go to Market */
+      const tab=document.querySelector('.tab[data-p="market"]');
+      if(tab)tab.click();
+    };
+  });
+}
+
+function drawPTiles(){
+  const el=$('#ptiles'); if(!el)return;
+  const p=opNow(), d=DAY[SYM];
+  if(!p){el.innerHTML='';return;}
+  const h=[];
+
+  /* OI walls: the open-interest peaks, beside the gamma walls the chart
+     already draws. When they disagree the chart's "walls" and "OI walls"
+     layers separate, which is the thing worth seeing. */
+  h.push(tile('OI call / put wall',
+    (p.oic!=null?fmt(p.oic,0):'--')+' <span class="sl">/</span> '+
+    (p.oip!=null?fmt(p.oip,0):'--'),
+    p.oic==null&&p.oip==null?'nd':'',
+    'open interest, not gamma'));
+
+  /* Flow $ this cycle. The old screen only shows the hedge beside it when
+     it is over $10M, because below that it is rounding. */
+  if(p.ndp!=null){
+    let v=signedDollars(p.ndp);
+    if(p.dh!=null&&Math.abs(p.dh)>1e7)
+      v+=' <span class="sl">/ '+signedDollars(p.dh)+'</span>';
+    h.push(tile('Flow $ (cycle) \u2014 prem / \u0394-hedge',v,
+      p.ndp>0?'up':p.ndp<0?'dn':'', 'inferred from 60s polling'));
+  }else{
+    h.push(tile('Flow $ (cycle) \u2014 prem / \u0394-hedge','--','nd'));
+  }
+
+  /* VIX and its 15-minute change. */
+  if(p.vix!=null){
+    const c=p.vxc;
+    h.push(tile('VIX', fmt(p.vix,2)+
+      (c!=null&&c!==0?' <span class="sl'+(c>0?' dn':' up')+'">'+
+        (c>0?'+':'')+c.toFixed(2)+'</span>':''),
+      '', c!=null?'change over 15 min':''));
+  }
+
+  /* ATM IV from the daily straddle -- the same number the EM table's Daily
+     row shows, put where the old screen had it. */
+  const em=emBlock(d&&d.emt,p.t);
+  const iv=em&&em.daily?em.daily.iv_pct:null;
+  h.push(tile('ATM IV (daily)', iv!=null?iv.toFixed(1)+'%':'--',
+    iv==null?'nd':'', iv!=null?'implied by the 0DTE straddle':''));
+
+  /* Chain breadth: the old screen used it to judge whether a quiet cycle
+     was quiet or half-fetched. */
+  h.push(tile('Contracts in chain', p.nct!=null?fmt(p.nct,0):'--',
+    p.nct==null?'nd':''));
+
+  /* Alerts logged this cycle, from features_log.n_alerts -- the count the
+     old tile showed. The feed below is the alerts themselves. */
+  h.push(tile('Alerts this cycle', p.na!=null?String(p.na):'--',
+    p.na==null?'nd':(p.na>0?'up':'')));
+
+  el.innerHTML=h.join('');
+}
+
+/* ---- OI wall by DTE -----------------------------------------------------
+   The walls split by expiry: "0d:C7300/P7100;1d:C7200/P7100". A 0DTE wall
+   that sits away from the 4-day one is where today's pin is, as against
+   where the week's is. Drawn as a small table because three expiries on
+   the strike chart made it unreadable. */
+function drawOIDte(){
+  const el=$('#oidte'); if(!el)return;
+  const p=opNow();
+  const w=p&&p.owd;
+  if(!w||!w.length){
+    el.innerHTML='<div class="lnnone">no OI-wall-by-expiry data for this'+
+      ' cycle</div>';
+    return;
+  }
+  el.innerHTML='<table class="emt"><thead><tr><th>Expiry</th>'+
+    '<th class="n">OI call wall</th><th class="n">OI put wall</th>'+
+    '<th class="n">width</th></tr></thead><tbody>'+
+    w.map(function(r){
+      const c=r[1],q=r[2];
+      return '<tr><td class="emh">'+r[0]+'DTE</td>'+
+        '<td class="n" style="color:#fb7185">'+(c!=null?fmt(c,0):'--')+'</td>'+
+        '<td class="n" style="color:#5eead4">'+(q!=null?fmt(q,0):'--')+'</td>'+
+        '<td class="n dim">'+(c!=null&&q!=null?fmt(c-q,0):'--')+'</td></tr>';
+    }).join('')+'</tbody></table>';
+}
+
+/* The signal log panel came off on 2026-12-12. It listed every fire
+   with its kind, strength, agreement, lean, duration and move -- an
+   honest table of a 49-52% call, which is still a table of a coin
+   flip. <sym>_signal_log.csv is untouched, five paper bots read it,
+   day.json still carries the `fires` array, and the chart markers
+   still plot from it. Only the panel is gone. */
+
+/* The Alerts panel came off on 2026-12-12. It read alert_history.csv
+   through alerts.json -- the same source the old screen used. The
+   per-ticker alert COUNT is still on every All Tickers card, which is
+   the part worth a glance; the full feed with its bodies was a second
+   copy of what already arrives by email.
+
+   alert_history.csv and extract_alerts.py are untouched. ALR is still
+   loaded, because the cards count off it. */
+
+/* The signal banner and the momentum gauge beside it were removed on
+   2026-12-12. Joe's own numbers: 1,754 SPX fires, 49-52% hit rate on
+   direction at 5/15/30 minutes -- a coin flip, so a banner announcing
+   UP or DOWN was worse than nothing on a trading screen. The engine
+   still computes and logs all of it; <sym>_signal_log.csv is unchanged
+   and five paper bots read it. This is a display decision only. */
+/* The lean meter came off on 2026-12-12 with the signal banner: the
+   signal fires off the smoothed lean, so they are the same score and
+   the same 49-52%. Its reasons list went with it -- knowing WHY a
+   coin flip landed where it did is not a reason to keep showing the
+   flip. <sym>_lean_reasons.csv keeps being written and reasons.json
+   keeps being built; only the page stopped reading them. */
+
+/* ---- the gamma read, as a caption ---------------------------------------
+   The Gamma read card was removed on 2026-12-12 and its three pieces moved
+   onto the chart they describe:
+
+     the regime headline  -> a badge in the chart's top-left corner
+                             (see drawMain)
+     spot vs the flip     -> written on the flip line's own label
+                             (see flipTag in drawMain)
+     the sentence         -> here, one line under the chart title
+
+   One line, clipped with an ellipsis, because this is context for the chart
+   rather than a panel: a wrapping paragraph pushes the chart down the page,
+   which is the thing the cleanup was for. The whole text is in the title
+   attribute, so hovering gives you all of it -- including the miner bias
+   when the line is too narrow to carry it.
+
+   The sentence itself is still gammaSay(), the line-for-line port of
+   ticker_scanner._read() checked against the real function on every
+   archived cycle. Nothing about what it says has changed. */
+function drawGSay(){
+  const el=$('#gcapline'); if(!el)return;
+  const p=opNow(),d=DAY[SYM];
+  if(!p){
+    el.innerHTML='<span class="nd">no gamma read for this cycle</span>';
+    el.title='';
+    return;
+  }
+  const txt=gammaSay(p.reg,p.flip,p.cw,p.pw,p.s,(d&&d.gexconf)||'');
+  const mnr=(p.mnr&&(p.mnr.s||p.mnr.h))
+    ? 'Miner: '+(p.mnr.s||'--')+
+      (p.mnr.h?' \u00b7 higher timeframe '+p.mnr.h:'')
+    : '';
+  if(!txt){
+    el.innerHTML='<span class="nd">no gamma read for this cycle</span>';
+    el.title=mnr;
+    return;
+  }
+  /* The hover keeps the WHOLE sentence, exactly as gammaSay built it.
+     The line drops one clause: gammaSay ends with "Spot is -2.69% vs the
+     7324 flip", and that number is now printed on the flip line itself a
+     couple of inches below. Saying it twice in adjacent places is the
+     clutter this item was meant to remove. gammaSay is untouched -- it is
+     the verified port of the engine's _read() -- this only trims what the
+     one-line version shows. */
+  el.title=txt+(mnr?'\n\n'+mnr:'');
+  const line=txt.replace(
+    /\s*Spot is [-+][0-9.]+% vs the [0-9,]+ flip[^.]*\.\s*/, ' ').trim();
+  el.innerHTML=
+    esc(line).replace(/(Positive gamma|Negative gamma)/,'<b>$1</b>')
+            .replace(/(Pinned to the [a-z ]+ -?[0-9]+\.)/g,
+                     '<span class="pin">$1</span>')+
+    (mnr?' <span class="mnr">\u00b7 Miner: <b>'+esc(p.mnr.s||'--')+'</b>'+
+      (p.mnr.h?' \u00b7 higher timeframe <b>'+esc(p.mnr.h)+'</b>':'')+
+      '</span>':'');
+}
+
+/* The chips used to quote each ticker's lean score and label. That score
+   came off the rest of the screen on 2026-12-12 and this is the last place
+   it was still showing -- nine copies of it, at the very top.
+
+   They now carry % change on the day and the gamma regime as a three-letter
+   tag: "SPX -1.72% NEG". Both are measured rather than predicted, and they
+   are what the chips are actually for -- deciding which ticker to look at.
+   Coloured by the change, which is the number you scan for.
+
+   The % is against day.json's prev_close, the same close the header's own
+   change and the All Tickers cards use, so the three always agree. */
+function drawTChips(){
+  const el=$('#tchips'); if(!el)return;
+  const p=opNow(),now=p?p.t:null;
+  el.innerHTML=Object.keys(DAY).map(function(sy){
+    const on=(sy===SYM)?' on':'';
+    const c=opAt(sy,now), d=DAY[sy];
+    const prev=d&&d.prev_close;
+    const chgp=(prev&&c&&c.s!=null)?(c.s-prev)/prev*100:null;
+    /* No spot, or no previous close to measure it against, is the only
+       no-data case now -- a ticker can legitimately have no regime. */
+    if(!c||chgp==null)
+      return '<div class="lchip nd'+on+'" data-sym="'+sy+'">'+
+        '<span class="cs">'+sy+'</span>'+
+        '<span class="cl">no data</span></div>';
+    const reg=(c&&c.reg)||'';
+    const tag=reg==='POSITIVE'?'POS':reg==='NEGATIVE'?'NEG':'';
+    return '<div class="lchip'+on+'" data-sym="'+sy+'">'+
+      '<span class="cs">'+sy+'</span>'+
+      '<span class="cn '+(chgp>0?'up':chgp<0?'dn':'fl')+'">'+
+      (chgp>=0?'+':'')+chgp.toFixed(2)+'%</span>'+
+      (tag?'<span class="cg '+tag.toLowerCase()+'">'+tag+'</span>':'')+
+      '</div>';
+  }).join('');
+  el.querySelectorAll('.lchip').forEach(function(c){
+    c.onclick=function(){
+      const sy=c.dataset.sym;
+      if(!sy||!DAY[sy]||sy===SYM)return;
+      /* Same rule as the regime strip: the chip quotes a price AT THE
+         REPLAY TIME, so put the slider back where it was -- setSym jumps to
+         latest, which would throw away the comparison you just made. */
+      const keep=TI;
+      setSym(sy);
+      if(keep<DAY[sy].timeline.length&&keep!==TI){
+        TI=keep;$('#slider').value=TI;render();
+      }
+    };
+  });
+}
+
+
+function drawRgStrip(){
+  const el=$('#tmstrip'); if(!el)return;
+  const now=rgNow();
+  el.innerHTML=Object.keys(DAY).map(function(sy){
+    const lk=rgLook(sy);
+    const on=(sy===SYM)?' on':'';
+    if(!lk.t)return '<div class="rgchip nd'+on+'" data-sym="'+sy+'" title="'+
+      lk.why+'"><span class="cs">'+sy+'</span>'+
+      '<span class="cw" style="color:#55606f">No data</span></div>';
+    const cur=rgAt(lk.t,now),k=(cur&&cur.state)||'warming';
+    return '<div class="rgchip'+on+'" data-sym="'+sy+'">'+
+      '<span class="cs">'+sy+'</span>'+
+      '<span class="cw" style="color:'+(RGCOL[k]||'#9aa5b5')+'">'+
+      (RGWORD[k]||'--')+'</span>'+
+      '<span class="cv">'+((cur&&cur.vr!=null)?fmt(cur.vr,2):'--')+
+      '</span></div>';
+  }).join('');
+  el.querySelectorAll('.rgchip').forEach(function(c){
+    c.onclick=function(){
+      const sy=c.dataset.sym;
+      if(!sy||!DAY[sy]||sy===SYM)return;
+      /* setSym is the selector's own logic, and it jumps to the latest
+         cycle. The chip quotes a VR AT THE REPLAY TIME, so put the slider
+         back where it was -- otherwise clicking what you just compared
+         throws the comparison away. */
+      const keep=TI;
+      setSym(sy);
+      if(keep<DAY[sy].timeline.length&&keep!==TI){
+        TI=keep;$('#slider').value=TI;render();
+      }
+    };
+  });
+}
+
+/* ---------------------------------------------------------------------
+   Long-horizon regime, bottom of the Market tab.
+
+   Daily closes, so it does NOT follow the replay slider -- it is drawn
+   once from longvr.json and left alone. The bars are CSS, the sparkline
+   is an inline SVG: nothing here is a Plotly plot, so nothing has to be
+   relaid out when the tab is shown.
+   --------------------------------------------------------------------- */
+const LVLO=0.6,LVHI=1.4;
+const LVCOL={'mean-reverting':'#f59e0b','momentum':'#4ade80',
+             'random':'#c3ccd8'};
+const LVWORD={'mean-reverting':'Mean-reverting','momentum':'Momentum',
+              'random':'Random'};
+const lvPos=v=>Math.max(0,Math.min(100,(v-LVLO)/(LVHI-LVLO)*100));
+
+/* Sparkline of the rolling 1-year VR(5). The y scale always includes 1.0,
+   so the reference line cannot wander off the top or bottom and make a
+   flat year look dramatic. */
+function lvSpark(vals){
+  const v=(vals||[]).filter(function(x){return x!=null;});
+  if(v.length<10)return '<div class="lvnone">not enough history yet</div>';
+  const W=320,H=46,pad=3;
+  let lo=Math.min.apply(null,v),hi=Math.max.apply(null,v);
+  lo=Math.min(lo,1);hi=Math.max(hi,1);
+  const span=(hi-lo)||1, y=u=>pad+(hi-u)/span*(H-2*pad);
+  const pts=v.map(function(u,i){
+    return (i/(v.length-1)*W).toFixed(1)+','+y(u).toFixed(1);}).join(' ');
+  return '<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" '+
+    'style="width:100%;height:46px;display:block;background:#090c12;'+
+    'border:1px solid #161c27;border-radius:5px">'+
+    '<line x1="0" x2="'+W+'" y1="'+y(1).toFixed(1)+'" y2="'+y(1).toFixed(1)+
+    '" stroke="#39414f" stroke-width="1"/>'+
+    '<polyline points="'+pts+'" fill="none" stroke="#f59e0b" '+
+    'stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>';
+}
+
+function lvRow(r){
+  const y1=r.y1||{}, y3=r.y3||{};
+  let inner='<div class="lvmid" style="left:'+lvPos(1)+'%"></div>';
+  if(y1.lo!=null&&y1.hi!=null){
+    const a=lvPos(y1.lo), b=lvPos(y1.hi);
+    inner+='<div class="lvwk" style="left:'+a+'%;width:'+(b-a)+'%"></div>';
+    /* Cap only the ends that are really there. A 1-year VR(60) range runs
+       past 0.6 and 1.4 in both directions, and capping it at the bar edge
+       would draw a bound that does not exist. No cap = it keeps going. */
+    if(y1.lo>LVLO)inner+='<div class="lvcap" style="left:'+a+'%"></div>';
+    if(y1.hi<LVHI)inner+='<div class="lvcap" style="left:'+b+'%"></div>';
+  }
+  if(y3.vr!=null)inner+='<div class="lvd3" style="left:'+lvPos(y3.vr)+'%"></div>';
+  if(y1.vr!=null)inner+='<div class="lvd1" style="left:'+lvPos(y1.vr)+
+    '%;background:'+(LVCOL[y1.state]||'#c3ccd8')+'"></div>';
+  const tip=r.label+' -- 1 yr VR '+(y1.vr!=null?fmt(y1.vr,2):'--')+
+    ' (z '+(y1.z!=null?((y1.z>0?'+':'')+fmt(y1.z,1)):'--')+
+    ', 95% '+(y1.lo!=null?fmt(y1.lo,2)+' to '+fmt(y1.hi,2):'--')+
+    '), 3 yr VR '+(y3.vr!=null?fmt(y3.vr,2):'--');
+  return '<div class="lvr" title="'+tip.replace(/"/g,'&quot;')+'">'+
+    '<span class="lvk">'+r.label+'</span>'+
+    '<span class="lvbar">'+inner+'</span>'+
+    '<span class="lvv">'+(y1.vr!=null?fmt(y1.vr,2):'--')+'</span></div>';
+}
+
+function lvPanel(sym,T){
+  if(!T||T.status!=='ok')return '<div class="lvp"><div class="lvh">'+
+    '<span class="lvt">'+sym+'</span></div>'+
+    '<div class="lvnone">no data'+((T&&T.why)?' <span style="font-size:10px">('+
+    T.why+')</span>':'')+'</div></div>';
+  const k=T.headline||'random';
+  return '<div class="lvp"><div class="lvh"><span class="lvt">'+sym+'</span>'+
+    '<span class="lvw" style="color:'+(LVCOL[k]||'#c3ccd8')+'">'+
+    (LVWORD[k]||'--')+'</span></div>'+
+    '<div class="lvsc"><span>'+LVLO.toFixed(1)+' \u00b7 Mean-reverting</span>'+
+    '<span>1.0 \u00b7 Random</span><span>Momentum \u00b7 '+LVHI.toFixed(1)+
+    '</span></div>'+
+    (T.rows||[]).map(lvRow).join('')+
+    '<div class="lvspl">1-yr VR(5), rolling'+
+    ((T.spark&&T.spark.from)?' \u00b7 '+T.spark.from+' to '+T.spark.to:'')+
+    '</div>'+lvSpark(T.spark&&T.spark.v)+'</div>';
+}
+
+function drawLongVr(){
+  const el=$('#lvbody'); if(!el)return;
+  const sub=$('#lvsub');
+  const T=(LVR&&LVR.tickers)||null;
+  if(!T||!Object.keys(T).length){
+    if(sub)sub.textContent='';
+    el.innerHTML='<div class="lvnone">no data '+
+      '<span style="font-size:10px">(longvr.json not loaded)</span></div>';
+    return;
+  }
+  const m=LVR.meta||{};
+  if(sub)sub.textContent='Variance ratio on daily closes \u00b7 '+
+    'filled = 1 year, hollow = 3 years \u00b7 whisker = 95% range'+
+    (m.through?' \u00b7 through '+m.through:'');
+  el.innerHTML='<div class="lvgrid">'+lvPanel('SPY',T.spy)+
+    lvPanel('QQQ',T.qqq)+'</div>'+
+    '<div class="lvsay">'+(LVR.sentence||'')+'</div>'+
+    '<div class="lvfoot">Updates once a day from daily closes \u00b7 '+
+    'untested for edge. Standard errors are '+
+    'heteroskedasticity-robust (Lo-MacKinlay), because daily volatility '+
+    'clusters. The 1-year quarterly range is wide on purpose: a year holds '+
+    'about four independent quarters.</div>';
+}
+
+function drawToday(){
+  const d=DAY[SYM],pr=d.prints||[];
+  const SHOWN=22;
+  if(OPEN>=pr.length)OPEN=-1;
+  const shown=pr.slice(0,SHOWN);
+  /* The scanner's own dashboard prints "showing prints >= $X". Here the cut is
+     not a threshold, it is "the 60 biggest", so name the smallest one actually
+     on screen rather than implying a fixed floor that does not exist. */
+  const floor=shown.length?Math.min.apply(null,shown.map(x=>x.p)):0;
+  $('#psub').innerHTML=(pr.length<=SHOWN
+      ? pr.length+' biggest today'
+      : SHOWN+' most recent of the '+pr.length+' biggest today')+
+    ' \u00b7 <span class="dim">smallest shown $'+(floor/1e6).toFixed(2)+'M</span>';
+
+  const rows=shown.map(function(x,i){
+    /* Row stripe and DIR come from the scanner's own `direction`, the same
+       field the original dashboard colours by, so the two pages never
+       disagree about a print. verdict() still drives the expanded card, where
+       it explains the reasoning rather than just asserting it. */
+    const dir=(x.dir||'').toUpperCase();
+    const chips=(x.tags||'').split('|').filter(Boolean)
+      .map(t=>'<span class="chip '+t+'">'+t+'</span>').join('');
+    const voi=(x.voi==null)?'':(x.voi>=1000?'\u221e':x.voi.toFixed(1));
+    let html='<tr class="prow '+dir+(OPEN===i?' open':'')+'" data-i="'+i+'">'+
+      '<td class="dim"><span class="caret">'+(OPEN===i?'\u25bc':'\u25b6')+
+        '</span> '+(x.ts||'').slice(-8)+'</td>'+
+      '<td>'+fmt(x.k,0)+' '+x.ty.toUpperCase()+'</td>'+
+      '<td class="dim">'+x.dte+'d</td>'+
+      '<td class="num">$'+(x.p/1e6).toFixed(2)+'M</td>'+
+      '<td class="side '+(x.side||'')+'">'+(x.side||'')+'</td>'+
+      '<td class="'+(dir==='BULLISH'?'bull':dir==='BEARISH'?'bear':'dim')+'">'+
+        dir+'</td>'+
+      '<td class="dim">'+(x.conf||'')+'</td>'+
+      '<td class="num">'+voi+'</td>'+
+      '<td>'+chips+'</td></tr>';
+    if(OPEN===i)html+='<tr class="xrow"><td class="exp" colspan="9">'+
+      detailHTML(x,d)+'</td></tr>';
+    return html;
+  }).join('');
+  $('#ptab').innerHTML='<table class="feed"><tr><th>Time</th><th>Contract</th>'+
+    '<th>DTE</th><th class="num">Premium</th><th>Side</th><th>Dir</th>'+
+    '<th>Conf</th><th class="num">Vol/OI</th><th>Tags</th></tr>'+rows+'</table>';
+  $('#ptab').querySelectorAll('tr.prow').forEach(function(tr){
+    tr.onclick=function(){const i=+tr.dataset.i;OPEN=(OPEN===i?-1:i);drawToday();};
+  });
+
+  drawSess();
+}
+
+function detailHTML(x,d){
+  const v=verdict(x);
+  const spot=x.spot, dist=x.k-spot, pct=spot?dist/spot*100:0;
+  const dd=(x.size!=null&&x.delta!=null&&spot)?x.size*x.delta*100*spot:null;
+  const mid=(x.bid!=null&&x.ask!=null)?(x.bid+x.ask)/2:null;
+  const oiTxt=(x.oi!=null&&x.size!=null)
+    ? (x.size>x.oi
+        ? 'Size <b>'+fmt(x.size,0)+'</b> is bigger than the <b>'+fmt(x.oi,0)+
+          '</b> already open \u2014 this strike had little on it, so almost '+
+          'certainly a new position.'
+        : 'Size <b>'+fmt(x.size,0)+'</b> against <b>'+fmt(x.oi,0)+
+          '</b> open (<b>'+(x.size/x.oi*100).toFixed(0)+
+          '%</b>). Could be opening or closing; the feed cannot tell you which.')
+    : 'No open-interest reading.';
+  const cell=(f,val)=>'<div><div class="f">'+f+'</div><div class="v">'+val+'</div></div>';
+  const tags=(x.tags||'').split('|').filter(Boolean);
+  const fwd=[5,15,30].map(function(m){
+    const val=x['fwd'+m];
+    if(val==null)return '<span class="dim">+'+m+'m n/a</span>';
+    const good=(v.k==='bull'&&val>0)||(v.k==='bear'&&val<0);
+    return '<span><span class="dim">+'+m+'m</span> <b class="'+
+      (val>0?'pos':val<0?'neg':'dim')+'">'+(val>0?'+':'')+fmt(val,2)+'</b>'+
+      (v.k==='neut'?'':' <small class="dim">'+(good?'with':'against')+
+        ' the read</small>')+'</span>';
+  }).join('');
+
+  return '<div class="pdet">'+
+    '<div class="verdict '+v.k+'"><b>'+v.w+'</b> \u2014 '+v.why+
+      ' <small style="opacity:.75">Inferred: this feed polls every ~60s and '+
+      'compares cumulative volume, so the side is a lean, not a confirmed fill.'+
+      '</small></div>'+
+    cell('Contract',fmt(x.k,0)+' '+x.ty.toUpperCase()+' <small>exp '+x.exp+
+         ' \u00b7 '+x.dte+' DTE</small>')+
+    cell('Size &amp; premium',fmt(x.size,0)+' contracts <small>$'+
+         (x.p/1e6).toFixed(2)+'M</small>')+
+    cell('Fill vs quote','$'+fmt(x.fill,2)+' <small>bid '+fmt(x.bid,2)+' / ask '+
+         fmt(x.ask,2)+(mid!=null?' \u00b7 mid '+fmt(mid,2):'')+'</small>')+
+    cell('Side',(SIDEDOC[x.side]||x.side)+' <small>inferred \u00b7 '+
+         (x.conf||'?')+' confidence</small>')+
+    cell('Delta',x.delta==null?'--':fmt(x.delta,3)+
+         (x.iv?' <small>IV '+(x.iv*100).toFixed(1)+'%</small>':''))+
+    cell('Delta-dollars',dd==null?'--':'$'+money(Math.abs(dd))+
+         ' <small>'+(dd>0?'long':'short')+' exposure \u00b7 size \u00d7 \u0394 \u00d7 100 \u00d7 spot</small>')+
+    cell(SYM+' at the time',fmt(spot,2))+
+    cell('Strike vs spot',(dist>0?'+':'')+fmt(dist,1)+' pts <small>'+
+         (pct>0?'+':'')+pct.toFixed(2)+'% \u00b7 '+
+         (x.ty==='call'?(dist>0?'out of':'in'):(dist<0?'out of':'in'))+
+         ' the money</small>')+
+    '<div class="tagx" style="grid-column:1/-1"><div class="f">Open interest</div>'+
+      '<div style="margin-top:3px">'+oiTxt+'</div></div>'+
+    (tags.length?'<div class="tagx"><div class="f">Tags</div>'+
+      tags.map(t=>'<div style="margin-top:3px"><b>'+t+'</b> \u2014 '+
+        (TAGDOC[t]||'no description')+'</div>').join('')+'</div>':'')+
+    '<div class="fwd"><span class="f">'+SYM+' after the print</span>'+fwd+'</div>'+
+    '<div class="tagx dim" style="font-size:9.5px">Forward moves are hindsight on '+
+      'a replayed session \u2014 they say what happened next, not that the print '+
+      'caused it, and three readings is not evidence of anything.</div>'+
+    '</div>';
+}
+
+function drawSess(){
+  const d=DAY[SYM],b=d.bars,pr=d.prints||[];
+  const lo0=Math.min.apply(null,b.map(r=>r.l)), hi0=Math.max.apply(null,b.map(r=>r.h));
+  const tr=[{type:'scatter',mode:'lines',x:b.map(r=>DT(r.t)),y:b.map(r=>r.c),
+    line:{color:'#60a5fa',width:1.5},fill:'tozeroy',
+    fillcolor:'rgba(96,165,250,.07)',hoverinfo:'y',name:''}];
+  const shapes=[],anns=[];
+  const COL={bull:'#4ade80',bear:'#f87171',neut:'#94a3b8'};
+
+  /* Faded markers for every print; only drawn on request, because 60 of them
+     bury the price line they are supposed to annotate. */
+  if(ALLPRINTS){
+    ['bull','bear','neut'].forEach(function(kind){
+      const g=pr.map((x,i)=>[x,i]).filter(z=>verdict(z[0]).k===kind&&z[1]!==OPEN);
+      if(!g.length)return;
+      tr.push({type:'scatter',mode:'markers',
+        x:g.map(z=>DT(z[0].t)),y:g.map(z=>z[0].px0),
+        marker:{symbol:kind==='bear'?'triangle-down':'triangle-up',size:9,
+          color:COL[kind],opacity:.34,line:{width:0}},
+        customdata:g.map(z=>z[1]),
+        text:g.map(z=>printSummary(z[0])+' \u00b7 '+verdict(z[0]).w+
+          ' \u00b7 '+z[0].t),
+        hoverinfo:'text',name:''});
+    });
+  }
+
+  /* The expanded print: full-strength marker, a rule down the chart and a label. */
+  if(OPEN>=0&&pr[OPEN]){
+    const x=pr[OPEN], v=verdict(x), c=COL[v.k];
+    shapes.push({type:'line',x0:DT(x.t),x1:DT(x.t),yref:'paper',y0:0,y1:1,
+      line:{color:c,width:1,dash:'dot'}});
+    tr.push({type:'scatter',mode:'markers',x:[DT(x.t)],y:[x.px0],
+      marker:{symbol:v.k==='bear'?'triangle-down':'triangle-up',size:19,color:c,
+        line:{width:1.4,color:'#07090e'}},
+      text:[printSummary(x)+' \u00b7 '+v.w+' \u00b7 '+(SIDEDOC[x.side]||x.side)+
+            ' \u00b7 '+x.t],
+      hoverinfo:'text',name:''});
+    anns.push({x:DT(x.t),y:x.px0,yref:'y',text:printSummary(x),showarrow:true,
+      arrowhead:0,arrowwidth:1,arrowcolor:c,ax:0,ay:v.k==='bear'?26:-26,
+      font:{size:9.5,color:c,family:'ui-sans-serif'},
+      bgcolor:'rgba(7,9,14,.9)',borderpad:3});
+  }
+
+  Plotly.react('sess',tr,Object.assign({},LAY,{height:300,shapes:shapes,
+    annotations:anns,
+    xaxis:Object.assign({},AX,{type:'date',nticks:7,tickformat:'%H:%M'}),
+    yaxis:Object.assign({},AX,{range:[lo0-(hi0-lo0)*.08,hi0+(hi0-lo0)*.08]}),
+    margin:{l:52,r:10,t:6,b:28}}),CFG);
+
+  /* Clicking a faded marker opens its row and brings it into view. */
+  const el=$('#sess');
+  el.removeAllListeners&&el.removeAllListeners('plotly_click');
+  el.on('plotly_click',function(ev){
+    const pt=ev.points&&ev.points[0];
+    if(!pt||pt.data.customdata==null)return;
+    const i=pt.data.customdata[pt.pointNumber];
+    if(i==null)return;
+    OPEN=(OPEN===i?-1:i);drawToday();
+    const row=$('#ptab').querySelector('tr.prow.open');
+    if(row)row.scrollIntoView({behavior:'smooth',block:'center'});
+  });
+
+  const e=pExtreme(b,b.length-1);
+  /* "At the close" is only true once the session HAS closed. Mid-session the
+     same number is a running estimate, and saying otherwise would read as a
+     settled verdict on a day that is still moving. */
+  const done=!d.partial;
+  $('#says-sess').innerHTML='Range so far <b>'+fmt(lo0,0)+'</b> to <b>'+fmt(hi0,0)+
+    '</b> (<b>'+fmt(hi0-lo0,0)+'</b> pts). '+
+    (done?'At the close the fitted table put the high as already in <b>'
+        :'As of '+(d.last_ts||'').slice(11,16)+' the fitted table puts the high as already in <b>')+
+    (e.hi==null?'--':(e.hi*100).toFixed(0)+'%')+
+    '</b> of past sessions in this shape.'+
+    (OPEN>=0?' Marked: <b>'+printSummary(pr[OPEN])+'</b> at '+pr[OPEN].t+'.'
+            :(ALLPRINTS?' All '+pr.length+' prints marked \u2014 click one to open it.'
+                       :' Click a row in the table to mark it here.'));
+}
+
+/* ------------------------------------------------------------- strategy desk
+   Status is computed AT THE REPLAY CLOCK, not from the end of the day, so
+   scrubbing the slider walks each bot through waiting -> flash -> open ->
+   traded exactly as it happened. */
+let BFILTER='all', BOPEN=null;
+const FLASH_MIN=2;
+
+/* The replay timeline advances one cycle in three, about 3.6 minutes a step, so
+   a literal 2-minute flash falls BETWEEN two slider positions and can never be
+   seen at some entries. The window is widened to whatever one step is, so an
+   entry always flashes on the first position at or after it. */
+function flashWindow(){
+  const tl=(DAY[SYM]||{}).timeline||[];
+  if(tl.length<2)return FLASH_MIN;
+  const step=(hm(tl[tl.length-1].t)-hm(tl[0].t))/(tl.length-1);
+  return Math.max(FLASH_MIN,Math.ceil(step));
+}
+
+function hm(t){const a=(t||'').split(':');return (+a[0])*60+(+a[1]);}
+
+function botStatus(b,now){
+  if(!b.present)return{k:'problem',t:'NO FILE',cls:'problem'};
+  /* Trust the extractor's reading of the scheduler code, not a bare !==0.
+     Mid-session a healthy bot reports 267009 (SCHED_S_TASK_RUNNING). */
+  const sc=b.sched||{};
+  /* A bot that has not run is only a problem if it was DUE. OR/EMA filtered
+     fires at 14:35, so before then "NOT RUN" would be a false alarm. */
+  if(!b.ran_today){
+    const due=(sc.trigger||'').slice(11,16);
+    if(due&&hm(due)>hm(now))
+      return{k:'waiting',t:'DUE '+due,cls:'waiting',why:'not scheduled yet today'};
+    return{k:'problem',t:'NOT RUN',cls:'problem',
+           why:'scheduled '+(due||'?')+' but no run recorded today'};
+  }
+  if(sc.ok===false) return{k:'problem',t:'ERROR',cls:'problem',why:sc.why};
+  const N=hm(now), FW=flashWindow();
+  let open=null,closed=[],flash=false;
+  (b.today||[]).forEach(function(t){
+    const i=t.in_ts?hm(t.in_ts.slice(11,16)):null;
+    const o=t.out_ts?hm(t.out_ts.slice(11,16)):null;
+    if(i==null||i>N)return;                       // not entered yet at this clock
+    if(o==null||o>N){open=t; if(N-i<FW)flash=true;}
+    else closed.push(t);
+  });
+  if(open)return{k:'open',t:'OPEN',cls:'open',trade:open,flash:flash};
+  if(closed.length){
+    const pnl=closed.reduce((a,t)=>a+(t.usd||0),0);
+    return{k:'traded',t:'TRADED TODAY',cls:pnl>=0?'traded':'tradedl',
+           pnl:pnl,n:closed.length,win:pnl>=0};
+  }
+  return{k:'waiting',t:'WAITING',cls:'waiting'};
+}
+
+function sparkPath(eq,w,h){
+  if(!eq||eq.length<2)return'';
+  const mn=Math.min.apply(null,[0].concat(eq)),mx=Math.max.apply(null,[0].concat(eq));
+  const rg=(mx-mn)||1;
+  return 'M'+eq.map((v,i)=>(i/(eq.length-1)*w).toFixed(1)+','+
+    (h-(v-mn)/rg*(h-4)-2).toFixed(1)).join(' L');
+}
+
+function drawBots(){
+  const now=(DAY[SYM]&&DAY[SYM].timeline[TI])?DAY[SYM].timeline[TI].t:'14:59';
+  const live=BOTS.filter(b=>b.present);
+  const st=new Map(live.map(b=>[b.label,botStatus(b,now)]));
+  const count=k=>live.filter(b=>st.get(b.label).k===k).length;
+
+  $('#desknote').innerHTML='Status is read at the replay clock <b>'+now+
+    '</b> \u2014 scrub the slider on the Market tab and the cards walk through '+
+    'waiting, a 2-minute entry flash, open, then traded. Cards under 20 trades '+
+    'carry an <span class="early">EARLY</span> tag; nothing is dimmed. '+
+    'Click a card for its rules, read from the bot\u2019s own source file.';
+
+  const F=[['all','All',live.length],['open','Open',count('open')],
+           ['traded','Traded today',count('traded')],
+           ['waiting','Waiting',count('waiting')],
+           ['problem','Problems',count('problem')]];
+  $('#bfilter').innerHTML=F.map(f=>'<button data-f="'+f[0]+'"'+
+    (BFILTER===f[0]?' class="on"':'')+'>'+f[1]+'<span class="ct">'+f[2]+
+    '</span></button>').join('');
+  $('#bfilter').querySelectorAll('button').forEach(function(bt){
+    bt.onclick=function(){BFILTER=bt.dataset.f;BOPEN=null;drawBots();};
+  });
+
+  const shown=live.filter(b=>BFILTER==='all'||st.get(b.label).k===BFILTER)
+    .sort((a,b)=>((b.pnl==null?-9e9:b.pnl)-(a.pnl==null?-9e9:a.pnl)));
+
+  $('#botgrid').innerHTML=shown.map(function(b){
+    const s=st.get(b.label);
+    if(BOPEN===b.label)return cardOpen(b,s,now);
+    return cardSmall(b,s);
+  }).join('')||'<div class="dim" style="padding:14px">No bots in this filter.</div>';
+
+  $('#botgrid').querySelectorAll('.bot').forEach(function(el){
+    el.onclick=function(ev){
+      if(ev.target.closest('.bx'))return;        // clicks inside the open card
+      const l=el.dataset.l;BOPEN=(BOPEN===l?null:l);drawBots();
+    };
+  });
+}
+
+function badge(s){
+  return '<span class="badge '+s.cls+'">'+(s.k==='open'?'<span class="dot"></span>':'')+
+    s.t+'</span>';
+}
+
+function cardSmall(b,s){
+  const col=(b.pnl||0)>0?'#4ade80':'#f87171', zero=b.n===0;
+  const w=b.win||0, a=-Math.PI+Math.PI*(w/100);
+  let line='';
+  if(s.k==='open'&&s.trade)
+    line='<div class="meta">'+(s.trade.strike?fmt(s.trade.strike,0)+' '+
+      (s.trade.ty||'').toUpperCase()+' ':'')+'entered '+
+      (s.trade.in_ts||'').slice(11,16)+(s.trade.in_px!=null?' @ '+
+      fmt(s.trade.in_px,2):'')+'</div>';
+  else if(s.k==='traded')
+    line='<div class="meta">'+s.n+' today \u00b7 <b style="color:'+
+      (s.pnl>=0?'#4ade80':'#f87171')+'">'+(s.pnl>=0?'+':'')+'$'+
+      Math.abs(s.pnl).toFixed(0)+'</b></div>';
+
+  return '<div class="bot st-'+(s.k==='traded'?(s.win?'win':'loss'):s.k)+
+    (s.flash?' flash':'')+'" data-l="'+b.label+'">'+
+    '<div class="bh"><div class="bn">'+b.label+
+      (b.live?'<span class="livetag">LIVE</span>':'')+badge(s)+
+      '<span class="nbadge">n='+b.n+'</span>'+
+      (b.thin?'<span class="early">EARLY</span>':'')+'</div>'+
+    '<div class="bp mono" style="color:'+(zero?'#55606f':col)+'">'+
+      (zero?'--':(b.pnl>=0?'+':'')+b.pnl.toFixed(0))+'</div></div>'+
+    (zero?'<div class="meta" style="padding:12px 0 10px">Never traded \u2014 '+b.skip+
+          ' rows, all no-signal'+(b.shadow?' or shadow':'')+'.</div>'
+        :'<svg class="spark" viewBox="0 0 230 42" preserveAspectRatio="none">'+
+         '<path d="'+sparkPath(b.eq,230,42)+'" stroke="'+col+'"/></svg>')+
+    '<div class="bm"><div class="meta">'+b.n+' trade'+(b.n===1?'':'s')+
+      (b.pts!=null?' \u00b7 <span style="color:#9aa5b5">'+(b.pts>=0?'+':'')+
+        b.pts.toFixed(1)+' pts</span>':'')+'<br>'+
+      (b.first?b.first.slice(5)+' \u2192 '+b.last.slice(5):'\u2014')+'</div>'+
+    (zero?'':'<svg class="warc" viewBox="0 0 46 26">'+
+      '<path d="M4,24 A19,19 0 0 1 42,24" fill="none" stroke="#1b2230" stroke-width="4"/>'+
+      '<path d="M4,24 A19,19 0 0 1 '+(23+19*Math.cos(a)).toFixed(1)+','+
+        (24+19*Math.sin(a)).toFixed(1)+'" fill="none" stroke="'+
+        (w>=50?'#4ade80':'#f87171')+'" stroke-width="4" stroke-linecap="round"/>'+
+      '<text x="23" y="23" text-anchor="middle" font-size="10" '+
+        'font-family="ui-monospace,Consolas" fill="#9aa5b5">'+w.toFixed(0)+
+        '%</text></svg>')+'</div>'+line+'</div>';
+}
+
+const NF='<span class="nf">not found in code</span>';
+
+function cardOpen(b,s,now){
+  const f=b.facts||{};
+  const fl=f.fields||{};
+  const fld=k=>fl[k]?('<span class="mono">'+fl[k]+'</span>'):NF;
+  const col=(b.pnl||0)>0?'#4ade80':'#f87171';
+
+  /* Rules are QUOTED from the bot's file. Nothing here is written by the
+     dashboard: if the source does not state a thing, it says so. */
+  const rules=f.rules||f.doc||'';
+  const desc=(f.summary||'').replace(/\s+/g,' ').trim();
+
+  const ev=(b.events||[]).map(function(e){
+    const taken=/trade|enter|fill|taken|open/i.test(e.act);
+    return '<div class="evrow"><span class="et">'+(e.t||'--')+'</span>'+
+      '<span class="ea '+(taken?'pos':'dim')+'">'+(e.act||'?')+'</span>'+
+      '<span class="ew">'+(e.why||'\u2014')+'</span></div>';
+  }).join('')||'<div class="dim" style="font-size:10.5px">No signal rows logged '+
+    'today. The scheduler shows it ran at '+((b.sched||{}).last||'?').slice(11,16)+'.</div>';
+
+  const tr=(b.recent||[]).map(t=>'<tr><td>'+(t.d||'').slice(5)+'</td>'+
+    '<td>'+(t.in_ts?t.in_ts.slice(11,16):'--')+'</td>'+
+    '<td>'+(t.out_ts?t.out_ts.slice(11,16):'<span class="dim">open</span>')+'</td>'+
+    '<td>'+(t.strike?fmt(t.strike,0)+' '+(t.ty||'').toUpperCase():'--')+'</td>'+
+    '<td>'+(t.in_px==null?'--':fmt(t.in_px,2))+'</td>'+
+    '<td>'+(t.out_px==null?'--':fmt(t.out_px,2))+'</td>'+
+    '<td class="'+((t.usd||0)>=0?'pos':'neg')+'">'+
+      (t.usd==null?'--':(t.usd>=0?'+':'')+t.usd.toFixed(0))+'</td>'+
+    '<td class="dim" style="font-size:9px">'+(t.why||'')+'</td></tr>').join('');
+
+  let openBox='';
+  if(s.k==='open'&&s.trade){
+    const t=s.trade;
+    /* The archive begins at 08:30. A bot that entered premarket -- XSP straddle
+       fires at 08:15 -- is already open at the first replay position, so there
+       is no moment for the entry flash to land on. Say that rather than leave
+       a card that silently never pulses. */
+    const tl=(DAY[SYM]||{}).timeline||[];
+    const first=tl.length?tl[0].t:'08:30';
+    const preOpen=t.in_ts&&hm(t.in_ts.slice(11,16))<hm(first);
+    openBox='<div class="verdict bull" style="margin-bottom:12px">'+
+      '<b>POSITION OPEN</b> \u2014 '+(t.strike?fmt(t.strike,0)+' '+
+      (t.ty||'').toUpperCase()+', ':'')+'entered '+(t.in_ts||'').slice(11,16)+
+      (preOpen?' <span class="dim">(before the archive starts at '+first+
+        ', so this one never flashes \u2014 it is already open at the first '+
+        'replay position)</span>':'')+
+      (t.in_px!=null?' at '+fmt(t.in_px,2):'')+'. '+
+      '<small style="opacity:.8">No running option mark is stored \u2014 the logs '+
+      'keep entry and exit only \u2014 so there is no live P&amp;L to show. It '+
+      'settled at '+(t.usd==null?'--':(t.usd>=0?'+$':'-$')+
+      Math.abs(t.usd).toFixed(0))+' at '+(t.out_ts||'').slice(11,16)+'.</small></div>';
+  }
+
+  return '<div class="bot xopen st-'+(s.k==='traded'?(s.win?'win':'loss'):s.k)+
+    (s.flash?' flash':'')+'" data-l="'+b.label+'">'+
+    '<div class="bh"><div class="bn">'+b.label+
+      (b.live?'<span class="livetag">LIVE</span>':'')+badge(s)+
+      '<span class="nbadge">n='+b.n+'</span>'+
+      (b.thin?'<span class="early">EARLY</span>':'')+'</div>'+
+    '<div class="bp mono" style="color:'+col+'">'+
+      (b.pnl==null?'--':(b.pnl>=0?'+':'')+b.pnl.toFixed(0))+'</div></div>'+
+    '<div class="bx">'+
+
+    '<div>'+openBox+
+      '<h4>What it does</h4><div class="desc">'+(desc||NF)+'</div>'+
+      '<h4>The rules \u2014 quoted from '+(f.src||'?')+'</h4>'+
+      (rules?'<pre>'+rules.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</pre>'
+            :'<div class="desc">'+NF+' \u2014 this file has no rule block or '+
+             'module docstring.</div>')+
+      '<h4>Rule fields</h4><table>'+
+      [['Entry','entry'],['Filters','filters'],['Exit','exit'],
+       ['Stop','stop'],['Size','size']].map(x=>'<tr><td>'+x[0]+'</td><td>'+
+        fld(x[1])+'</td></tr>').join('')+
+      '<tr><td>Schedule</td><td>'+((b.sched||{}).trigger
+        ?'<span class="mono">'+b.sched.trigger.slice(11,16)+' CT daily</span> '+
+         '<span class="dim">\u00b7 task "'+b.task+'" \u00b7 '+b.sched.state+
+         ' \u00b7 last run '+(b.sched.last||'?')+' \u00b7 '+(b.sched.why||'')+'</span>'
+        :NF)+'</td></tr></table>'+
+      '<div class="dim" style="font-size:9.5px;margin-top:6px">Fields are filled '+
+      'only from literal constants in the file. Anything the code does not state '+
+      'is marked <i>not found in code</i> rather than guessed from behaviour.</div>'+
+    '</div>'+
+
+    '<div>'+
+      '<h4>Record</h4>'+
+      '<div class="stat">'+
+        '<div><div class="f">Trades</div><div class="v">'+b.n+'</div></div>'+
+        '<div><div class="f">Win rate</div><div class="v">'+
+          (b.win==null?'--':b.win.toFixed(0)+'%')+'</div></div>'+
+        '<div><div class="f">Total</div><div class="v" style="color:'+col+'">'+
+          (b.pnl==null?'--':(b.pnl>=0?'+':'')+b.pnl.toFixed(0))+'</div></div>'+
+        '<div><div class="f">Avg win</div><div class="v pos">'+
+          (b.avg_win==null?'--':'+'+b.avg_win.toFixed(0))+'</div></div>'+
+        '<div><div class="f">Avg loss</div><div class="v neg">'+
+          (b.avg_loss==null?'--':b.avg_loss.toFixed(0))+'</div></div>'+
+        '<div><div class="f">Max drawdown</div><div class="v neg">'+
+          (b.maxdd==null?'--':b.maxdd.toFixed(0))+'</div></div>'+
+      '</div>'+
+      '<svg viewBox="0 0 460 120" preserveAspectRatio="none" '+
+        'style="width:100%;height:120px;margin-bottom:12px">'+
+        '<line x1="0" x2="460" y1="'+(b.eq&&b.eq.length?
+          (function(){const mn=Math.min.apply(null,[0].concat(b.eq)),
+            mx=Math.max.apply(null,[0].concat(b.eq));
+            return (120-(0-mn)/((mx-mn)||1)*116-2).toFixed(1);})():60)+
+        '" y2="'+(b.eq&&b.eq.length?(function(){const mn=Math.min.apply(null,[0].concat(b.eq)),
+            mx=Math.max.apply(null,[0].concat(b.eq));
+            return (120-(0-mn)/((mx-mn)||1)*116-2).toFixed(1);})():60)+
+        '" stroke="#2a3550" stroke-width="1" stroke-dasharray="3 3"/>'+
+        '<path d="'+sparkPath(b.eq,460,120)+'" stroke="'+col+
+        '" stroke-width="1.6" fill="none"/></svg>'+
+      '<h4>Today\u2019s signals \u2014 '+(b.events||[]).length+' logged</h4>'+
+      '<div style="max-height:190px;overflow:auto;margin-bottom:12px">'+ev+'</div>'+
+      '<h4>Last '+(b.recent||[]).length+' trades</h4>'+
+      (tr?'<table><tr><th>Date</th><th>In</th><th>Out</th><th>Contract</th>'+
+        '<th>Entry</th><th>Exit</th><th>P&amp;L</th><th>Why out</th></tr>'+tr+
+        '</table>':'<div class="dim" style="font-size:10.5px">No trades yet.</div>')+
+    '</div></div></div>';
+}
+
+/* ---- the live tick ------------------------------------------------------
+   /stamp tells the page when a REBUILD landed; /tick tells it what the
+   price is doing in between. The engine polls spot every 5 s and writes a
+   1-minute bar every 60, but a full rebuild is ~20 s of CPU and runs every
+   70 -- so without this the price on screen was as stale as the levels.
+   /tick is two tail reads per ticker, ~3 KB of JSON, measured 7 ms.
+
+   It PATCHES, it does not reload. day.json stays untouched until /stamp
+   moves. Three things get patched and nothing else:
+
+     the header spot, change and VIX
+     the last point of the price chart
+     the ticker chips and the All Tickers cards
+
+   Deliberately not patched: the lean meter, signal banner, expected-move
+   table, gauges and every panel built off the archive. Those come from a
+   cycle, and a cycle is a consistent set of numbers -- splicing a newer
+   spot into an older cycle's opinion would show a lean that was never
+   computed at that price. The tick is price, and price is all it claims.
+
+   And it only ever patches the LIVE EDGE. If the slider is parked at 10:03
+   the page is showing 10:03, and a tick from 14:59 has nothing to say about
+   it. TICK is held and drawn only when TI is on the last cycle. */
+let TICK=null, TICK_AT=0;
+
+function tickLive(){          /* is the slider on the live edge? */
+  const d=DAY[SYM];
+  return !!(d&&d.timeline&&TI>=d.timeline.length-1);
+}
+function tickFor(sy){
+  return (TICK&&TICK.t&&tickLive())?TICK.t[sy]:null;
+}
+
+async function pollTick(){
+  let j;
+  try{
+    j=await fetch('/tick',{cache:'no-store'}).then(function(r){return r.json();});
+  }catch(e){ return; }          /* standalone build, or no server: stay static */
+  if(!j||!j.t||!j.n)return;
+  TICK=j; TICK_AT=Date.now();
+  applyTick();
+}
+
+function applyTick(){
+  const k=tickFor(SYM);
+  if(!k)return;
+  const d=DAY[SYM], p=d.timeline[TI];
+  /* Only patch forward. A tick older than the cycle on screen means the
+     rebuild has already overtaken it, and writing it back would walk the
+     price backwards. */
+  if(k.ts&&p&&d.date&&k.ts.slice(0,10)!==d.date)return;
+  if(k.ts&&p&&k.ts.slice(11,16)<p.t)return;
+
+  if(k.s!=null){
+    $('#spot').textContent=fmt(k.s);
+    const pc=(d.em||{}).prev_close;
+    if(pc){
+      const ch=k.s-pc;
+      $('#chg').innerHTML='<span class="'+(ch>=0?'pos':'neg')+'">'+
+        (ch>=0?'+':'')+fmt(ch,2)+' ('+(ch/pc*100).toFixed(2)+'%)</span>';
+    }
+  }
+  if(k.vix!=null)$('#vix').textContent='VIX '+fmt(k.vix,2);
+  if(k.reg){
+    $('#reg').textContent=k.reg+' GAMMA';
+    $('#reg').className='chip '+(k.reg==='NEGATIVE'?'neg-reg':'pos-reg');
+  }
+  /* say WHEN, so a frozen tick is visible rather than quietly old */
+  const st=$('#tickstamp');
+  if(st&&k.ts)st.textContent='price '+k.ts.slice(11,16);
+
+  /* the chart's last point, and the chips */
+  patchLastPoint(k);
+  drawTChips();
+  if(document.querySelector('.tab.on[data-p="all"]'))drawAllTickers();
+}
+
+/* Extend the candlestick's final bar in place with Plotly.restyle, rather
+   than rebuilding the whole chart every 5 s. A 1-minute bar whose minute
+   is after the last drawn bar is appended; the same minute is updated. */
+function patchLastPoint(k){
+  const el=document.getElementById('main');
+  if(!el||!el.data||!el.data.length||!k.bar||k.bar.c==null)return;
+  const ci=el.data.findIndex(function(x){return x.type==='candlestick';});
+  if(ci<0)return;
+  const tr=el.data[ci];
+  if(!tr.x||!tr.x.length)return;
+  const bt=String(k.bar.t||'').slice(11,16);
+  if(!bt)return;
+  const x=tr.x.slice(), o=tr.open.slice(), h=tr.high.slice(),
+        l=tr.low.slice(), c=tr.close.slice();
+  const want=DT(bt), lastX=String(x[x.length-1]);
+  const same=lastX.slice(11,16)===bt;
+  const i=same?x.length-1:x.length;
+  if(!same){
+    if(String(want)<=lastX)return;      /* older than what is drawn */
+    x.push(want);o.push(k.bar.o);h.push(k.bar.h);l.push(k.bar.l);c.push(k.bar.c);
+  }else{
+    o[i]=k.bar.o;h[i]=k.bar.h;l[i]=k.bar.l;c[i]=k.bar.c;
+  }
+  try{
+    Plotly.restyle(el,{x:[x],open:[o],high:[h],low:[l],close:[c]},[ci]);
+  }catch(e){ /* a redraw is coming anyway on the next rebuild */ }
+}
+
+/* Follow the server's rebuilds, the same shape as the scanner's dashboard --
+   that one polls /state every 4s with cache:'no-store' and redraws. The
+   difference here is that day.json is 1.2 MB, so polling IT would move a
+   megabyte every few seconds for nothing. The page polls /stamp instead, a
+   few bytes, and only re-fetches the data when the stamp actually moves.
+
+   Two things it deliberately does NOT do. It does not jump the replay slider
+   to the end: if Joe is scrubbing through the morning when new data lands,
+   yanking him to the latest cycle would be worse than useless. The "Jump to
+   latest" button lights up instead. And it leaves the open print row, chosen
+   expiry and layer toggles alone, because those are his, not the data's. */
+let LIVE_SEEN=null, LIVE_FRESH=0;
+function liveDot(cls,txt,title){
+  const el=$('#livedot');
+  if(el){el.innerHTML='<span class="'+cls+'">'+txt+'</span>';
+         el.title=title||'';}
+}
+async function reloadData(){
+  const [day,bots]=await Promise.all([
+    fetch('../data/day.json',{cache:'no-store'}).then(r=>r.json()),
+    fetch('../data/bots.json',{cache:'no-store'}).then(r=>r.json())]);
+  const atEnd=(TI>=(DAY[SYM]||{timeline:[]}).timeline.length-1);
+  DAY=day;BOTS=(bots.bots||bots);
+  Object.keys(DAY).forEach(function(sy){
+    const pr=DAY[sy].prints;
+    if(pr)pr.sort(function(a,b){return a.ts<b.ts?1:a.ts>b.ts?-1:0;});});
+  const n=DAY[SYM].timeline.length;
+  $('#slider').max=n-1;
+  /* Only follow the live edge if he was already sitting on it. */
+  if(atEnd)TI=n-1; else TI=Math.min(TI,n-1);
+  $('#slider').value=TI;
+  LIVE_FRESH=Date.now();
+  render();
+}
+/* ---------------------------------------------------------------------
+   applyLive(delta) -- merge one cycle's worth of new data into DAY.
+
+   Used by the Streamlit viewer, which cannot reach this PC and so cannot
+   poll /stamp or re-fetch day.json. It is handed the whole desk once, then
+   a ~20 KB delta every cycle: the latest timeline row, the newest bars, and
+   that cycle's expected-move quotes. This merges them and redraws.
+
+   It lives HERE, in the desk's own page, rather than in the viewer's copy,
+   because the viewer's copy is generated from this file. A merge written
+   over there would be a second implementation of what a cycle means, free
+   to drift -- the exact failure the generated template exists to prevent.
+
+   Deliberately the same two rules as reloadData(): the replay slider only
+   follows the live edge if it was already sitting on it, and the open print
+   row, chosen expiry and layer toggles are left alone, because those are
+   the reader's and not the data's.
+   --------------------------------------------------------------------- */
+function applyLive(delta){
+  if(!delta||!delta.t)return false;
+  let touched=false;
+  const atEnd=(TI>=(DAY[SYM]||{timeline:[]}).timeline.length-1);
+  Object.keys(delta.t).forEach(function(sy){
+    const d=DAY[sy], s=delta.t[sy];
+    if(!d||!d.timeline||!s||!s.row||!s.row.t)return;
+    /* A delta from another session must never be stitched onto today's
+       timeline -- it would put tomorrow's 08:30 after today's 14:58. */
+    if(delta.date&&d.date&&delta.date!==d.date)return;
+    const tl=d.timeline, last=tl[tl.length-1];
+    if(last&&s.row.t<last.t)return;             /* older than we have */
+    if(last&&s.row.t===last.t){
+      /* Same cycle, refined. Merge rather than replace: a field the delta
+         happens not to carry must not be wiped off a row that had it. */
+      tl[tl.length-1]=Object.assign({},last,s.row);
+    }else{
+      tl.push(s.row);
+    }
+    touched=true;
+    /* bars: the delta carries only the tail, so merge on the clock. */
+    if(s.b&&s.b.length&&d.bars){
+      s.b.forEach(function(b){
+        const t=b[0];
+        if(!t)return;
+        const row={t:t,o:b[1],h:b[2],l:b[3],c:b[4]};
+        if(row.c==null)return;
+        const i=d.bars.length-1;
+        if(i>=0&&t<d.bars[i].t)return;          /* older than we have */
+        if(i>=0&&t===d.bars[i].t)d.bars[i]=row; else d.bars.push(row);
+      });
+    }
+    /* expected move: append this cycle's quotes and index them, exactly as
+       extract_day builds emt, so emBlock() finds them with no special case. */
+    if(s.em&&s.em.h&&d.emt){
+      const ref={};
+      Object.keys(s.em.h).forEach(function(n){
+        const h=s.em.h[n];
+        d.emt.head=d.emt.head||{}; d.emt.head[n]=h[0];
+        d.emt.q=d.emt.q||{}; d.emt.q[n]=d.emt.q[n]||[];
+        const q=d.emt.q[n];
+        /* reuse the row if this quote is already the newest one */
+        let i=q.length-1;
+        if(i<0||String(q[i][0])!==String(h[1][0])){q.push(h[1]);i=q.length-1;}
+        ref[{daily:'d',weekly:'w',monthly:'m'}[n]]=[i,h[2]];
+      });
+      d.emt.cyc=d.emt.cyc||{};
+      d.emt.cyc[s.row.t]=Object.assign({s:s.em.spot},ref);
+      if(s.em.open)d.emt.open=s.em.open;
+    }
+  });
+  if(!touched)return false;
+  const n=(DAY[SYM]||{timeline:[]}).timeline.length;
+  const sl=$('#slider');
+  if(sl)sl.max=n-1;
+  if(atEnd)TI=n-1; else TI=Math.min(TI,n-1);
+  if(sl)sl.value=TI;
+  LIVE_FRESH=Date.now();
+  render();
+  return true;
+}
+
+async function pollStamp(){
+  let j;
+  try{
+    j=await fetch('/stamp',{cache:'no-store'}).then(r=>r.json());
+  }catch(e){
+    liveDot('wait','static','Served from a file, or the server has no /stamp.');
+    return;                                   // standalone build: no server
+  }
+  if(!j.live){liveDot('wait','static \u00b7 start with --live to refresh');return;}
+  if(j.error){liveDot('bad','\u26a0 rebuild failed',j.error);return;}
+  if(j.last&&j.last!==LIVE_SEEN){
+    const first=(LIVE_SEEN===null);
+    LIVE_SEEN=j.last;
+    if(!first){try{await reloadData();}catch(e){
+      liveDot('bad','\u26a0 reload failed',e.message);return;}}
+  }
+  const age=LIVE_FRESH?Math.round((Date.now()-LIVE_FRESH)/1000):null;
+  liveDot('ok','\u25cf live',
+    'Rebuilding every '+j.every+'s. Data covers '+(j.last||'--')+
+    (j.built?'; last rebuild finished '+j.built:'')+'.');
+}
+
+function render(){
+  const d=DAY[SYM],p=d.timeline[TI],em=d.em||{};
+  $('#spot').textContent=fmt(p.s);
+  const ch=em.prev_close?p.s-em.prev_close:null;
+  $('#chg').innerHTML=ch==null?'':'<span class="'+(ch>=0?'pos':'neg')+'">'+
+    (ch>=0?'+':'')+fmt(ch,2)+' ('+(ch/em.prev_close*100).toFixed(2)+'%)</span>';
+  $('#reg').textContent=(p.reg||'')+' GAMMA';
+  $('#reg').className='chip '+(p.reg==='NEGATIVE'?'neg-reg':'pos-reg');
+  $('#vix').textContent='VIX '+fmt(p.vix,2);
+  $('#stamp').textContent=d.date+' '+p.t+' CT'+(d.partial?' \u00b7 SESSION RUNNING':'');
+  $('#tolive').textContent=d.partial?'Jump to latest':'Jump to close';
+  $('#tlab').textContent=p.t;
+  drawMain();drawGauges();drawHeat();drawGrid();drawVOI();drawStren();drawToday();
+  drawTmat();drawRegime();drawRgRow();drawRgVr();drawRgStrip();drawBots();
+  drawTChips();drawGSay();drawEM();
+  drawPTiles();drawOIDte();drawThresh();
+  drawAllTickers();
+  /* A full render redraws from day.json, which is a cycle behind the tick.
+     Put the live price back on top -- applyTick is a no-op unless the
+     slider is on the live edge and the tick is newer. */
+  if(TICK)applyTick();
+}
+/* Plotly lays a chart out against the size of its container. Every page
+   except Market is display:none when render() first runs, so those charts
+   were measured at zero and came up stacked on top of each other the first
+   time you opened the tab. A window resize event does not fix it: Plotly's
+   responsive handler compares against the size it last recorded, and for a
+   hidden div that is still zero.
+
+   So resize them explicitly once the page is actually visible. Plots that
+   were already the right size are a no-op, which is why this can run on
+   every tab click instead of being tracked per tab. */
+function showPage(pg){
+  if(!pg)return;
+  pg.classList.add('on');
+  if(!window.Plotly||!Plotly.Plots||!Plotly.Plots.resize)return;
+  pg.querySelectorAll('.js-plotly-plot').forEach(function(g){
+    try{Plotly.Plots.resize(g);}catch(e){}
+  });
+}
+function setSym(s){SYM=s;const n=DAY[s].timeline.length;
+  $('#tkr').value=s;          // keep the dropdown in step when set from code
+  $('#slider').max=n-1;TI=n-1;$('#slider').value=TI;render();}
+
+Promise.resolve(__PAYLOAD__).then(function(a){
+  DAY=a[0];BOTS=(a[1].bots||a[1]);EXT=a[2];REG=a[3]||{tickers:{}};
+  LVR=a[4]||{tickers:{}};ALR=a[5]||{tickers:{}};
+  /* Newest print at the top. The extractor picks the 60 biggest by premium,
+     which is the right SELECTION -- but it returned them in premium order, so
+     the top of the table was an 08:32 print still sitting there at noon. Sort
+     the source array once, here, so the chart markers keep matching: OPEN and
+     every marker index point into d.prints. */
+  Object.keys(DAY).forEach(function(sy){
+    const pr=DAY[sy].prints;
+    if(pr)pr.sort(function(a,b){return a.ts<b.ts?1:a.ts>b.ts?-1:0;});
+  });
+  /* was hard-coded, and so read 2026-12-09 on the 10th */
+  $('#src').textContent='archive/'+((DAY.SPX||{}).date||'');
+  $('#tkr').innerHTML=Object.keys(DAY).map(k=>'<option>'+k+'</option>').join('');
+  $('#tkr').onchange=e=>setSym(e.target.value);
+  $('#slider').oninput=e=>{TI=+e.target.value;render();};
+  $('#tolive').onclick=()=>{TI=DAY[SYM].timeline.length-1;
+    $('#slider').value=TI;render();};
+  document.querySelectorAll('.tab').forEach(function(t){t.onclick=function(){
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+    document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));
+    t.classList.add('on');
+    showPage($('#p-'+t.dataset.p));};});
+  $('#allprints').onchange=function(e){ALLPRINTS=e.target.checked?1:0;drawSess();};
+  buildLegend();drawBots();setSym('SPX');drawLongVr();
+  /* This page is rendered ONCE by streamlit_app.py and never rebuilt. Its
+     feed fragment reruns on a timer and calls applyLive() with a ~16 KB
+     delta -- the latest cycle, the tail of the bars, that cycle's
+     expected-move quotes -- so the numbers move without the document, the
+     open tab, the replay position or the scroll being destroyed.
+
+     The local desk polls /stamp and /tick instead; both end up in the same
+     render(). applyLive is defined in index.html, not here, so there is one
+     definition of what a cycle means. */
+  /* Capture the real one FIRST. `function applyLive(){}` in a classic
+     script creates a binding that IS window.applyLive, so assigning to
+     window.applyLive replaces it -- and the body's call to applyLive(d)
+     then resolves to this wrapper and recurses until the stack blows.
+     Caught 2026-12-11, after the feed had been silently failing on every
+     push for twenty minutes. */
+  const _merge = applyLive;
+  window.applyLive=function(d){
+    try{ const ok=_merge(d); fitFrame(); return ok; }
+    catch(e){ console.warn('applyLive failed:',e); return false; }
+  };
+  liveDot('ok','\u25cf live','fed by walldesk through Google Drive');
+  fitFrame();
+}).catch(function(e){document.body.insertAdjacentHTML('afterbegin',
+  '<pre style="color:#f87171;padding:20px">load failed: '+e+'</pre>');});
+</script></body></html>
