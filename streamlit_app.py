@@ -42,8 +42,25 @@ answers 403 without an API key -- which would mean a Google credential
 sitting in public page source. Fetching server-side has none of those
 problems.
 
+TWO PAGES, ONE APP (2026-12-11)
+
+The default page is now walldesk's -- phone_template.html, fed by
+walldesk_phone.json, a ~150 KB slim file the walldesk server writes into the
+same Drive folder every rebuild. The old dashboard page is still here and
+still works: open it with ?view=old. Nothing about it changed, and its
+template and its state.json feed are untouched, so it is a one-click fallback
+if the new page misbehaves on a Monday morning.
+
+Each page has its own Drive file and therefore its own secret. If
+WALLDESK_PHONE_URL is not set, the app falls back to the old page and says
+why, so a half-finished setup shows the working screen rather than an error.
+
 Secrets required (this app's Settings -> Secrets on Streamlit Cloud):
-    DRIVE_STATE_URL = "https://drive.google.com/uc?export=download&id=<FILE_ID>"
+    DRIVE_STATE_URL    = "https://drive.google.com/uc?export=download&id=<FILE_ID>"
+    WALLDESK_PHONE_URL = "https://drive.google.com/uc?export=download&id=<FILE_ID>"
+
+The second <FILE_ID> comes from the Drive share link for walldesk_phone.json,
+the same way the first one did.
 
 <FILE_ID> comes from the Drive share link for state.json once the scanner has
 created it (Share -> Anyone with the link -> Viewer -> copy link -- the ID is
@@ -60,18 +77,24 @@ import streamlit as st
 
 st.set_page_config(page_title="SPX Scanner", layout="wide")
 
-TEMPLATE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                             "dashboard_template.html")
+HERE = os.path.dirname(os.path.abspath(__file__))
+TEMPLATE_PATH = os.path.join(HERE, "dashboard_template.html")
+PHONE_TEMPLATE_PATH = os.path.join(HERE, "phone_template.html")
 REFRESH_SECONDS = 15
 DASHBOARD_HEIGHT = 2400        # initial only; the page resizes its own frame
+PHONE_HEIGHT = 1700            # ditto, for the shorter phone page
+
+
+def _secret(name: str) -> str | None:
+    try:
+        v = st.secrets.get(name)
+    except Exception:                                     # noqa: BLE001
+        v = None                                          # no secrets.toml at all
+    return v or os.environ.get(name)
 
 
 def _source() -> str | None:
-    try:
-        src = st.secrets.get("DRIVE_STATE_URL")
-    except Exception:                                     # noqa: BLE001
-        src = None                                        # no secrets.toml at all
-    return src or os.environ.get("DRIVE_STATE_URL")
+    return _secret("DRIVE_STATE_URL")
 
 
 def _load(src: str) -> dict:
@@ -90,7 +113,16 @@ def _js_payload(data: dict) -> str:
     return json.dumps(data).replace("</", "<\\/")
 
 
-src = _source()
+# ---- which page ------------------------------------------------------------
+# ?view=old pins the previous dashboard. Anything else is the walldesk phone
+# page, unless its own secret is missing -- in which case fall back rather
+# than show an error, because the old page still works perfectly.
+WANT_OLD = st.query_params.get("view") == "old"
+PHONE_URL = _secret("WALLDESK_PHONE_URL")
+USE_PHONE = (not WANT_OLD) and bool(PHONE_URL) and os.path.isfile(PHONE_TEMPLATE_PATH)
+FELL_BACK = (not WANT_OLD) and not USE_PHONE
+
+src = PHONE_URL if USE_PHONE else _source()
 if not src:
     st.error("DRIVE_STATE_URL isn't set yet. Add it under this app's Settings -> Secrets.")
     st.stop()
@@ -115,15 +147,20 @@ st.markdown("""<style>
   .stAppDeployButton, [data-testid="stDecoration"]{display:none !important}
 </style>""", unsafe_allow_html=True)
 
+if FELL_BACK:
+    st.caption("Showing the previous dashboard: WALLDESK_PHONE_URL isn't set "
+               "yet (or phone_template.html is missing).")
+
 # ---- the dashboard itself: drawn once, then never re-rendered --------------
-with open(TEMPLATE_PATH, encoding="utf-8") as fh:
+with open(PHONE_TEMPLATE_PATH if USE_PHONE else TEMPLATE_PATH,
+          encoding="utf-8") as fh:
     template = fh.read()
 # DASHBOARD_HEIGHT is only the starting size. The page measures its own
 # content and resizes this frame from the inside (fitFrame() in the template),
 # so there is no inner scrollbar and the phone scrolls the page itself --
 # one scroller, not two nested ones.
 st.iframe(template.replace("__PAYLOAD__", _js_payload(first)),
-          height=DASHBOARD_HEIGHT)
+          height=PHONE_HEIGHT if USE_PHONE else DASHBOARD_HEIGHT)
 
 
 # ---- the feed: the only thing that reruns ---------------------------------
@@ -186,6 +223,9 @@ def _pine():
         data = _load(src)
     except Exception:                                     # noqa: BLE001
         return
+    # walldesk's slim file carries no Pine overlay -- it is a copy-paste
+    # target for TradingView on a desktop, not something anyone uses from a
+    # phone. It is still on the old page, which still has it in its feed.
     pine = (data.get("pine") or {}).get("SPX")
     if not pine:
         return                                            # scanner is older, or it failed
