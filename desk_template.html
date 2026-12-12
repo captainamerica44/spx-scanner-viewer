@@ -161,6 +161,26 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 /* Trend Matrix visuals: the 9-ticker verdict strip, and the legend under
    the Regime (VR) heatmap row. The legend's left margin matches the Plotly left
    margin (52px) so it starts under the plot area, not under the y label. */
+/* The volume strip under the price chart. Deliberately a SEPARATE Plotly
+   chart rather than a second y-domain on the main one: the main chart
+   carries ~30 shapes and annotations pinned to its axes, and re-homing all
+   of them to a shrunken domain is a large change for a small panel. Same
+   left/right margins and the same x range line the two up instead -- the
+   trick the Regime (VR) heatmap already uses on the Trend Matrix tab. */
+/* The session picker on the replay bar. */
+#daypick{background:#0b0f18;color:#cdd5e0;border:1px solid #1b2230;
+  border-radius:6px;padding:3px 6px;font:inherit;font-size:11.5px;
+  cursor:pointer;max-width:170px}
+#daypick:hover{border-color:#2a3344}
+#daypick:disabled{opacity:.5;cursor:wait}
+/* Amber, not red: looking at an old day is a normal thing to do, and the
+   bar is there to stop you reading a Tuesday as though it were live. */
+#daynote{margin:6px 2px 0;font-size:11px;line-height:1.5;display:none;
+  padding:5px 9px;border-radius:6px;border:1px solid #5a3d10;
+  background:#17120a;color:#f0b35e}
+#daynote.work{border-color:#1b2230;background:#0b0f18;color:#8b95a5}
+#volwrap{margin-top:-4px}
+.volcap{color:#55606f;font-size:10px;margin:1px 2px 0 52px;line-height:1.45}
 #tmstrip{display:flex;flex-wrap:wrap;gap:6px;margin:0 2px 12px}
 .tmchip{background:#0b0f18;border:1px solid #1b2230;border-radius:7px;
   padding:5px 10px;display:flex;align-items:baseline;gap:8px;cursor:pointer;
@@ -371,6 +391,11 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
  padding:7px 11px;border-radius:8px;font-size:11.5px;margin:0 2px 12px}
 .stub{color:#6b7687;font-size:12.5px;line-height:1.65;padding:6px 2px}
 .stub b{color:#fcd34d}
+  /* No server here, so nothing can rebuild a past session. The page
+     hides the picker itself when /days 404s, but hide it in the stylesheet
+     too: otherwise it flashes on screen for the length of that round trip
+     and looks like a control that stopped working. */
+  #daypick,#daynote{display:none!important}
   .support{text-align:center;padding:26px 12px 8px;margin-top:10px;
     border-top:1px solid #1b2230}
   .support a{display:inline-block;background:#ffdd00;color:#000;font-weight:600;
@@ -411,10 +436,12 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 <div class="page on" id="p-market">
   <div class="scrub">
     <span class="lab">Replay</span>
+    <select id="daypick" title="Which session to show"></select>
     <span class="tlab mono" id="tlab">--</span>
     <input type="range" id="slider" min="0" max="100" value="100">
     <button id="tolive" class="live">Jump to latest</button>
   </div>
+  <div id="daynote"></div>
 
   <div class="tchips" id="tchips"></div>
 
@@ -424,6 +451,8 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
       <div class="gcapline" id="gcapline"></div>
       <div id="legend" class="legend"></div>
       <div id="main" style="height:520px"></div>
+      <div id="volwrap"><div id="vol" style="height:86px"></div>
+        <div class="volcap" id="volcap"></div></div>
       <div class="says" id="says-main"></div>
       <details class="det"><summary>details</summary><div id="det-main"></div></details>
     </div>
@@ -534,6 +563,24 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
   </div>
   <div class="grid">
     <div class="card c12">
+      <h2>Wall persistence <span class="sub" id="wrsub"></span></h2>
+      <div class="dim" style="font-size:10px;margin:-2px 0 7px">
+        The heatmap above is a <i>field</i> &mdash; a gamma number at every
+        strike, every cycle. This is the other reading of the same archive:
+        which single strike <b>was</b> the wall, and whether it stayed there.
+        A bar runs from the cycle a strike took the title to the cycle it
+        lost it. Red is the call wall, green the put wall, the thin amber
+        stripe is the magnet, and the white line is spot. The three ride in
+        their own lanes &mdash; call wall just above its strike, put wall
+        just below, magnet on the line &mdash; because one strike is often
+        two of these at once, and stacked bars hid it.</div>
+      <div id="wallrun" style="height:340px"></div>
+      <div id="wrlad"></div>
+      <div class="says" id="says-wr"></div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card c12">
       <h2>Did the levels hold? <span class="sub" id="strensub"></span></h2>
       <div class="dim" style="font-size:10px;margin:-2px 0 8px">
         A record of today, not a forecast. A <b>touch</b> is price coming
@@ -615,6 +662,23 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
         <div id="regime"></div></div>
     </div>
   </div>
+  <div class="grid">
+    <div class="card c12">
+      <h2>Flow bias <span class="sub" id="fbsub"></span></h2>
+      <div class="dim" style="font-size:10px;margin:-2px 0 7px">
+        Bullish against bearish premium, bucketed. <b>Bullish</b> is calls
+        bought plus puts sold, <b>bearish</b> is puts bought plus calls sold
+        &mdash; the aggressor's side, not the contract's. Bars are the net of
+        the two in the bucket; the white line is price.
+        <b>A floor, not a tape</b>: the engine samples the chain about every
+        72 seconds and logs the CHANGE in volume at each strike, so two
+        offsetting trades inside one poll cancel and never appear.</div>
+      <div class="xbar" id="fbbar"></div>
+      <div id="fbstat"></div>
+      <div id="flowbias" style="height:400px"></div>
+      <div class="says" id="says-fb"></div>
+    </div>
+  </div>
 </div>
 
 <div class="page" id="p-news">
@@ -668,7 +732,7 @@ let DAY={},BOTS=[],EXT={},REG={},LVR={},ALR={},SYM='SPX',TI=0;
 /* Which line groups are drawn. Every one of these can be switched off from the
    legend above the chart, because on a quiet day they overlap into a smear. */
 const LAYERS={walls:1,magnet:1,flip:1,or15:1,dem:1,wem:1,bubbles:1,vwas:1,
-              vwap:1,vwband:0,va:0,oiw:0,fires:0,rip:1};
+              vwap:1,vwband:0,va:0,oiw:0,fires:0,rip:1,vol:1};
 const LEGEND=[['walls','walls','#f87171'],['magnet','magnet','#fcd34d'],
               ['flip','flip','#a78bfa'],['or15','15m OR','#38bdf8'],
               ['dem','daily EM','#4ade80'],
@@ -691,7 +755,10 @@ const LEGEND=[['walls','walls','#f87171'],['magnet','magnet','#fcd34d'],
                  signal is a 49-52% call on direction over 1,754 SPX fires, so
                  the chart should not open with ten arrows on it. The data is
                  untouched and the toggle is right here when you want it. */
-              ['fires','signal fires','#eab308']];
+              ['fires','signal fires','#eab308'],
+              /* Volume lives in its own pane under the chart, not on it,
+                 so this toggle shows and hides that pane. */
+              ['vol','volume','#1f7a4d']];
 
 function buildLegend(){
   const el=$('#legend'); if(!el)return;
@@ -702,7 +769,8 @@ function buildLegend(){
            '<i class="lgnote" data-n="'+g[0]+'"></i></label>';
   }).join('');
   el.querySelectorAll('input').forEach(function(cb){
-    cb.onchange=function(){LAYERS[cb.dataset.k]=cb.checked?1:0;drawMain();};
+    cb.onchange=function(){LAYERS[cb.dataset.k]=cb.checked?1:0;
+                           drawMain();drawVol();};
   });
 }
 
@@ -763,6 +831,98 @@ function gauge(el,val,lo,hi,steps,label,dir){
   const v=document.getElementById('v'+el.slice(1));
   if(v){v.textContent=label;v.style.color=col;
         v.style.textShadow=dir?'0 0 18px '+col+'55':'none';}
+}
+
+/* ---------------------------------------------------------------------
+   Volume, under the price chart.
+
+   WHAT THE NUMBERS ARE, AND ARE NOT
+   ---------------------------------
+   Robinhood's tape, the same vendor as every price on this screen. It is
+   NOT the consolidated tape. Measured on 2026-12-11 SPY: Robinhood 21.4M
+   for the session against Yahoo's 61.1M daily bar. Yahoo's own MINUTE bars
+   sum to 221.6M -- 3.6x its own daily figure -- so Yahoo intraday is worse,
+   not better. There is no free source here that gives a trustworthy
+   absolute share count per minute.
+
+   That is fine for what volume is actually read for: which minutes were
+   busy relative to the rest of the session. A constant scale factor does
+   not change the shape. So the bars are drawn to scale against each other
+   and the axis is labelled as a MULTIPLE OF THE SESSION'S MEDIAN MINUTE,
+   not in shares. The raw count is in the hover for anyone who wants it,
+   with the vendor named, and the caption says what it is. Showing
+   "21,363,566 shares" as if it were the day's volume would be the one
+   genuinely misleading way to present this.
+
+   SPX has no volume -- it is an index. It borrows SPY's, and the caption
+   says SPY, because SPY is the tradable proxy whose flow moves SPX's
+   dealers. extract_day.py sets `volsrc` to whichever ticker the numbers
+   came from.
+   --------------------------------------------------------------------- */
+/* Is the volume pane showing? drawMain needs the same answer, to decide
+   whether it owns the time axis or hands it down to the pane below. */
+function volOn(d){
+  return !!(LAYERS.vol&&d&&d.volsrc&&(d.bars||[]).some(
+    function(b){return b.v!=null;}));
+}
+
+function drawVol(){
+  const wrap=$('#volwrap'); if(!wrap)return;
+  const d=DAY[SYM], tl=d.timeline, p=tl[TI], bars=d.bars||[];
+  const has=volOn(d);
+  wrap.style.display=has?'':'none';
+  if(!has){Plotly.purge('vol');return;}
+  const cut=bars.findIndex(function(b){return b.t>p.t;});
+  const bb=(cut<0?bars:bars.slice(0,cut)).filter(function(b){return b.v!=null;});
+  if(!bb.length){wrap.style.display='none';Plotly.purge('vol');return;}
+
+  /* Median of the SESSION, not of the replayed slice, so rewinding the
+     slider does not rescale every bar underneath you. */
+  const vals=bars.filter(function(b){return b.v!=null;})
+    .map(function(b){return b.v;});
+  const all=vals.slice().sort(function(a,c){return a-c;});
+  const med=all[Math.floor(all.length/2)]||1;
+  /* The AXIS is the session's too, not just the median. Letting Plotly
+     autorange the replayed slice made the same bar 37px tall at 09:07 and
+     24px at the close -- scrubbing the slider quietly rescaled every bar
+     underneath you, which is the one thing a volume pane must not do. The
+     price chart above already scales to the whole session's high and low;
+     this now matches it. */
+  const vmax=(all.length?all[all.length-1]:1)/med;
+
+  /* Green when the minute closed at or above its open, red when it closed
+     below -- the same two colours as the candles directly above, so one
+     colour means one thing in both panes. */
+  const col=bb.map(function(b){return (b.c>=b.o)?'#1f7a4d':'#8f3030';});
+  const x=bb.map(function(b){return DT(b.t);});
+  const hov=bb.map(function(b){
+    return b.t+'<br>'+b.v.toLocaleString()+' sh \u00b7 '+
+      (b.v/med).toFixed(1)+'\u00d7 median<br>'+
+      '<span style="font-size:9px">'+d.volsrc+' \u00b7 Robinhood tape</span>';});
+
+  /* The x range is the MAIN chart's, not this slice's, so the two panes
+     stay column-for-column aligned even before the session fills out. */
+  const xr=[DT(bars[0].t),DT(bars[bars.length-1].t)];
+  Plotly.react('vol',[{type:'bar',x:x,y:bb.map(function(b){return b.v/med;}),
+    marker:{color:col,line:{width:0}},width:undefined,
+    hovertext:hov,hoverinfo:'text',name:'volume'}],
+    Object.assign({},LAY,{height:86,showlegend:false,bargap:0.12,
+      xaxis:Object.assign({},AX,{domain:[0,.80],type:'date',nticks:9,
+        range:xr,tickformat:'%H:%M'}),
+      yaxis:Object.assign({},AX,{range:[0,vmax*1.06],
+        ticksuffix:'\u00d7',nticks:3,
+        title:{text:'vs median min',font:{size:8.5,color:'#4b5565'}}}),
+      margin:{l:52,r:104,t:2,b:18}}),CFG);
+
+  const tot=bb.reduce(function(a,b){return a+b.v;},0);
+  const pk=bb.reduce(function(a,b){return b.v>a.v?b:a;},bb[0]);
+  $('#volcap').innerHTML=
+    (d.volsrc===SYM?'':'<b>'+d.volsrc+'</b> volume \u2014 '+SYM+
+      ' is an index and has none. ')+
+    'Busiest minute '+pk.t+' at '+(pk.v/med).toFixed(1)+
+    '\u00d7 the median. Session so far '+(tot/1e6).toFixed(1)+'M shares on '+
+    'Robinhood\u2019s tape, which is roughly a third of the consolidated '+
+    'tape \u2014 read the SHAPE, not the share count.';
 }
 
 function drawMain(){
@@ -933,6 +1093,54 @@ function drawMain(){
       bgcolor:'rgba(7,9,14,.8)'});
   }
 
+  /* ---- the opening gap -----------------------------------------------------
+     The PREV CLOSE line above says WHERE the last session finished. This says
+     how far the open jumped away from it, which is the part you cannot read
+     off a level: the distance only exists for one instant, at 08:30.
+
+     So it is drawn at the left edge only -- a short solid tick on the prior
+     close under a triangle and the size of the jump -- rather than as another
+     line running the width of the day. A gap is an event, not a level.
+
+     Computed from prev_close and the session open, not read from em.gap. They
+     are the same number, but the engine rounds its copy to 2dp, and MU on
+     2026-12-11 is the case that matters: em.gap says 23.73 where the open and
+     the close differ by 23.735. A label disagreeing with the line drawn under
+     it, even by half a cent, is worse than no label. */
+  const gpc=d.prev_close, gop=(sess&&sess.open!=null)?sess.open:(bb[0]&&bb[0].o);
+  if(gpc&&gop!=null&&gop!==gpc&&inRange(gpc)&&bb.length>1){
+    const gup=gop>gpc, gpct=Math.abs(gop-gpc)/gpc*100;
+    /* About 7% of the session wide, but never past the last bar drawn. A
+       shape reaching beyond the data stretches the x-range, which in the
+       first minutes of the morning would squeeze the few candles there are
+       into the left edge to make room for a label. */
+    const gi=Math.min(bb.length-1,Math.max(4,Math.round(bars.length*.075)));
+    shapes.push({type:'line',xref:'x',yref:'y',
+      x0:DT(bb[0].t),x1:DT(bb[gi].t),y0:gpc,y1:gpc,
+      line:{color:'#94a3b8',width:2}});
+    /* The label goes in the LEFT MARGIN, not on the tape. Sitting it at the
+       end of the tick put it among the opening candles, the bubbles and the
+       EM band edges -- the busiest 30 minutes of the chart -- and it was
+       unreadable. The margin mirrors where every level label already sits on
+       the right, so the eye already knows to read that strip as captions.
+
+       Stacked on two lines because the margin is 52px: "GAP ▼ 0.07%" on one
+       line does not fit, and widening the margin would cost the price chart
+       the width, and force the same change on the volume pane to keep the
+       two plot areas aligned.
+
+       It covers whichever y tick number is nearest the prior close. That is
+       a fair trade -- the prior close is a level worth naming, a round
+       number on the axis is not -- but it is why the background is opaque
+       rather than left to overlap. */
+    anns.push({xref:'paper',x:0,xanchor:'right',yref:'y',y:gpc,
+      yanchor:'middle',align:'right',
+      text:'GAP<br>'+(gup?'\u25b2':'\u25bc')+pyFixed(gpct,2)+'%',
+      showarrow:false,
+      font:{size:8.5,color:gup?'#4ade80':'#f87171',family:'ui-sans-serif'},
+      bgcolor:'rgba(7,9,14,.92)',borderpad:2});
+  }
+
   tr.push({type:'candlestick',x:t,open:bb.map(b=>b.o),high:bb.map(b=>b.h),
     low:bb.map(b=>b.l),close:bb.map(b=>b.c),xaxis:'x',yaxis:'y',
     increasing:{line:{color:'#4ade80',width:1},fillcolor:'#16623a'},
@@ -1073,12 +1281,17 @@ function drawMain(){
 
   Plotly.react('main',tr,Object.assign({},LAY,{
     height:520,shapes:shapes,annotations:anns,
+    /* When the volume pane is below, IT carries the time axis and this one
+       goes silent -- otherwise the clock is written twice, once in the
+       middle of the pair. Toggling volume off hands the labels straight
+       back, so the price chart still stands alone. */
     xaxis:Object.assign({},AX,{domain:[0,.80],type:'date',nticks:9,
-      rangeslider:{visible:false},tickformat:'%H:%M'}),
+      rangeslider:{visible:false},tickformat:'%H:%M',
+      showticklabels:!volOn(d)}),
     xaxis2:Object.assign({},AX,{domain:[.835,1],zeroline:true,
       title:{text:'net GEX $M',font:{size:9,color:'#4b5565'}}}),
     yaxis:Object.assign({},AX,{side:'left',range:[YLO,YHI]}),
-    margin:{l:52,r:104,t:6,b:28}}),CFG);
+    margin:{l:52,r:104,t:6,b:volOn(d)?6:28}}),CFG);
 
   /* The bar size is now per day: 1-minute where <sym>_bars_1m.csv has the
      session (2026-12-11 onward), 2-minute for every earlier day. Say which,
@@ -1088,7 +1301,13 @@ function drawMain(){
       :' \u00d7 2-min bars')+' \u00b7 0DTE '+d.expiry+
     ' \u00b7 weekly EM '+(wem?(wem.src==='real'?'real '+wem.expiry:'est. '+wem.tdays+'d'):'n/a')+
     (sameExp?' (no 0DTE here \u2014 nearest expiry IS Friday, so both bands are one contract)':'')+
-    ' \u00b7 '+rip.length+' RIP / '+flush.length+' FLUSH flips';
+    ' \u00b7 '+rip.length+' RIP / '+flush.length+' FLUSH flips'+
+    /* Which VWAP is on the chart. The engine's is built from its polling
+       samples and ran 84 points out at the 2026-12-11 open; where 1-minute
+       volume exists the desk computes the real one instead. Say which, or
+       the line silently means two different things on different days. */
+    (d.vwreal?' \u00b7 VWAP from 1-min volume'
+             :' \u00b7 VWAP from the engine (no volume this day)');
 
   const s=p.s, neg=p.reg==='NEGATIVE';
   /* A layer that is switched ON but draws nothing reads as a broken chart.
@@ -1504,6 +1723,173 @@ function drawHeat(){
         (r.vp==null?'--':r.vp)+'</td></tr>').join('')+'</table>';
 }
 
+/* ---- wall persistence -------------------------------------------------------
+   The heatmap answers "how much gamma sits at every strike". This answers a
+   different question from the same archive: which ONE strike was the call
+   wall, and did it hold.
+
+   It earns its own panel because the two readings disagree in a way that
+   changes what you do. On 2026-12-11 the heatmap is red smeared across forty
+   strikes all afternoon and says nothing more. The runs say the call wall
+   held 7150 for 53 unbroken cycles, gave it up at 12:22, settled on 7100 for
+   another 19, then switched between five strikes in the last hour. A wall
+   that cannot keep its own strike for two cycles running is not a level to
+   lean on, and a heatmap has no way to tell you that.
+
+   Computed in the page from timeline cw/pw/mag, which every archived day
+   already carries -- so it works on past sessions with no rebuild, and adds
+   nothing to day.json.
+
+   The flip is deliberately absent. It is a solved-for price, not a strike:
+   on this one day it took 93 distinct values in 108 cycles and its longest
+   unbroken run was ONE. Drawn as runs it would be 98 hairlines and no
+   signal. It stays on the heatmap above, as a line, which is what it is. */
+const MINOF=t=>+t.slice(0,2)*60+ +t.slice(3,5);
+const HHMMOF=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+
+                String(m%60).padStart(2,'0');
+
+/* Median, not mean: the engine's cycle is ~70s but a stalled poll leaves one
+   8-minute gap that would drag an average and stretch every final bar. */
+function cycGap(tl){
+  const g=[];
+  for(let i=1;i<tl.length;i++)g.push(MINOF(tl[i].t)-MINOF(tl[i-1].t));
+  g.sort((a,b)=>a-b);
+  return g.length?(g[Math.floor(g.length/2)]||1):1;
+}
+
+/* The chain's own strike grid, used as the bar height. MEDIAN gap, not the
+   smallest: SPX lists 5-wide near spot and 25-wide out in the tails, and the
+   smallest would draw a tail wall as a hairline. */
+function strikeStep(d){
+  const ks=(d.heat&&d.heat.strikes)||[];
+  if(ks.length<2)return 1;
+  const g=[];for(let i=1;i<ks.length;i++)g.push(ks[i]-ks[i-1]);
+  g.sort((a,b)=>a-b);
+  return g[Math.floor(g.length/2)]||1;
+}
+
+/* A run ends where the NEXT cycle starts, not where its own last cycle
+   starts. Otherwise a wall that held for a single cycle is a zero-width bar
+   and vanishes -- and single-cycle runs are the whole point of the last hour
+   of this chart. The final run has no next cycle, so it gets one median
+   cycle of tape. */
+function wallRuns(tl,key){
+  if(!tl.length)return [];
+  const gap=cycGap(tl), out=[];
+  let i=0;
+  while(i<tl.length){
+    const v=tl[i][key];
+    if(v==null){i++;continue;}
+    let j=i;while(j+1<tl.length&&tl[j+1][key]===v)j++;
+    const m0=MINOF(tl[i].t);
+    const m1=(j+1<tl.length)?MINOF(tl[j+1].t):MINOF(tl[j].t)+gap;
+    out.push({k:v,t0:tl[i].t,t1:HHMMOF(m1),mins:m1-m0,cycles:j-i+1});
+    i=j+1;
+  }
+  return out;
+}
+
+/* Three LANES at each strike, not three bars on top of each other. One
+   strike is routinely two of these at once and the overlay simply hid it:
+   measured across the nine tickers on 2026-12-11, SPY had the call wall and
+   the put wall on the SAME strike for 29 of 108 cycles, SPX's magnet sat on
+   its put wall for 82, and USO's magnet sat on its call wall for all 108.
+   Drawn over each other, whichever trace was pushed last won and the chart
+   quietly lied about the other two.
+
+   So the call wall rides just above its strike, the put wall just below, and
+   the magnet is a thin stripe on the line itself. Widths and offsets are in
+   multiples of the strike step, and the band spans 0.84 of it -- inside one
+   strike gap, so neighbouring strikes still read apart. */
+const WROLES=[['cw','#dc2626','Call wall',.38,.04],
+              ['pw','#16a34a','Put wall',.38,-.42],
+              ['mag','#f59e0b','Magnet',.14,-.07]];
+
+function drawWallRuns(){
+  const d=DAY[SYM], tl=d.timeline.slice(0,TI+1);
+  const step=strikeStep(d), tr=[], ys=[], runsBy={};
+  WROLES.forEach(function(R){
+    const runs=runsBy[R[0]]=wallRuns(tl,R[0]);
+    if(!runs.length)return;
+    runs.forEach(r=>ys.push(r.k));
+    tr.push({type:'bar',orientation:'h',
+      y:runs.map(r=>r.k),base:runs.map(r=>DT(r.t0)),
+      x:runs.map(r=>r.mins*60000),width:step*R[3],offset:step*R[4],
+      marker:{color:R[1],line:{width:0}},name:R[2],
+      customdata:runs.map(r=>[r.t0,r.t1,r.mins]),
+      hovertemplate:R[2]+' %{y}<br>%{customdata[0]}\u2013%{customdata[1]}'+
+        ' \u00b7 %{customdata[2]} min<extra></extra>'});
+  });
+  if(!tr.length){
+    Plotly.purge('wallrun');$('#wrlad').innerHTML='';$('#wrsub').textContent='';
+    $('#says-wr').textContent='No wall data for this ticker.';return;}
+
+  const px=tl.map(r=>DT(r.t)), sp=tl.map(r=>r.s);
+  tl.forEach(r=>{if(r.s!=null)ys.push(r.s);});
+  tr.push({type:'scatter',mode:'lines',x:px,y:sp,
+    line:{color:'rgba(4,6,11,.85)',width:5.5},hoverinfo:'skip',name:''});
+  tr.push({type:'scatter',mode:'lines',x:px,y:sp,
+    line:{color:'#ffffff',width:2},hoverinfo:'y',name:''});
+
+  const lo=Math.min.apply(null,ys), hi=Math.max.apply(null,ys);
+  const pad=Math.max(step,(hi-lo)*.08);
+  Plotly.react('wallrun',tr,Object.assign({},LAY,{height:340,
+    barmode:'overlay',showlegend:false,
+    xaxis:Object.assign({},AX,{type:'date',nticks:8,tickformat:'%H:%M'}),
+    yaxis:Object.assign({},AX,{range:[lo-pad,hi+pad]}),
+    margin:{l:52,r:10,t:6,b:28}}),CFG);
+
+  /* ---- the ladder ----------------------------------------------------------
+     Open interest comes from strikes_now, which is the CURRENT cycle. That is
+     not a shortcut: OI settles overnight and does not move intraday -- the
+     extractor measured 0 of 57 strikes changing between 08:30 and 12:41 -- so
+     the current cycle's figure is the whole session's figure. */
+  const oi={};(d.strikes_now||[]).forEach(r=>{oi[r.k]=r;});
+  const agg={};
+  WROLES.forEach(function(R){
+    (runsBy[R[0]]||[]).forEach(function(r){
+      const key=R[0]+'|'+r.k;
+      const a=agg[key]||(agg[key]={role:R[2],col:R[1],k:r.k,
+        mins:0,spells:0,longest:0});
+      a.mins+=r.mins;a.spells++;a.longest=Math.max(a.longest,r.mins);
+    });
+  });
+  const span=MINOF(tl[tl.length-1].t)-MINOF(tl[0].t)+cycGap(tl);
+  const rows=Object.keys(agg).map(k=>agg[k]).sort((a,b)=>b.mins-a.mins);
+  $('#wrsub').textContent=tl[0].t+'\u2013'+tl[tl.length-1].t+' \u00b7 '+
+    span+' min of tape';
+  $('#wrlad').innerHTML='<table><tr><th>Strike</th><th>Role</th><th>Held</th>'+
+    '<th>Share</th><th>Longest</th><th>Spells</th><th>OI</th></tr>'+
+    rows.map(function(a){
+      const o=oi[a.k]||{};
+      /* A call wall is made of calls, so show the side that builds it. The
+         magnet is not one-sided, so it shows both added together. */
+      const c=(a.role==='Call wall')?o.oic:(a.role==='Put wall')?o.oip
+        :((o.oic==null&&o.oip==null)?null:(o.oic||0)+(o.oip||0));
+      return '<tr><td>'+fmt(a.k,0)+'</td><td style="color:'+a.col+'">'+
+        a.role+'</td><td>'+a.mins+' min</td><td>'+
+        pyFixed(a.mins/span*100,0)+'%</td><td>'+a.longest+' min</td><td>'+
+        a.spells+'</td><td>'+(c==null?'--':fmt(c,0))+'</td></tr>';}).join('')+
+    '</table>';
+
+  const top=r=>rows.filter(x=>x.role===r)[0];
+  const say=(a,w)=>a?('the '+w+' spent most of it at <b>'+fmt(a.k,0)+'</b> ('+
+    pyFixed(a.mins/span*100,0)+'% of the tape, longest unbroken stretch '+
+    a.longest+' min)'):null;
+  const bits=[say(top('Call wall'),'call wall'),
+              say(top('Put wall'),'put wall')].filter(Boolean);
+  const cwr=rows.filter(x=>x.role==='Call wall');
+  const sp2=cwr.reduce((a,b)=>a+b.spells,0);
+  /* Two spells per strike is the honest line between "it moved once" and "it
+     is flickering": a wall that relocates cleanly gives one spell per strike,
+     so twice that means it kept coming back. */
+  const churn=cwr.length>1?(' The call wall moved between '+cwr.length+
+    ' strikes across '+sp2+' spells'+(sp2>cwr.length*2?
+    ' \u2014 that much switching is a wall you cannot lean on.':'.')):'';
+  $('#says-wr').innerHTML='Through '+tl[tl.length-1].t+', '+
+    (bits.length?bits.join(' and '):'no wall held anywhere')+'.'+churn;
+}
+
 /* Volume / open interest. Above 1x, more contracts changed hands today than
    were open at the bell, so that strike cannot be only people closing out.
 
@@ -1880,6 +2266,106 @@ function drawStren(){
   $('#stren').innerHTML=h+'</table>';
   $('#strensub').textContent=tot+' touches \u00b7 '+
     rows.filter(r=>r.q.touch>=4).length+' levels tested enough to judge';
+}
+
+/* ---- flow bias --------------------------------------------------------------
+   Bullish against bearish premium through the day, on the Trend Matrix tab.
+
+   The four legs arrive from the extractor kept apart (calls bought, calls
+   sold, puts bought, puts sold) and are netted HERE, because the netting
+   depends on the bucket and the bucket is a button. Summing per minute and
+   bucketing on clock boundaries means 15m means 10:00-10:15, not 15 minutes
+   measured from whenever the session happened to open.
+
+   Not the same number as the whale panel. That one is the trailing 60
+   minutes at the ticker's premium_alert_usd -- $2,000,000 for SPX, which on
+   2026-12-11 is 27 minutes of the session. This is every print in the log,
+   which is 322. They answer different questions and will disagree. */
+const FBBUCKETS=[5,15,30,60];
+let FBB=15;
+
+function drawFlowBias(){
+  const d=DAY[SYM], f=d.flow||{}, tl=d.timeline, now=tl[TI].t;
+  const bar=$('#fbbar');
+  bar.innerHTML=FBBUCKETS.map(function(m){
+    return '<button class="xb'+(m===FBB?' on':'')+'" data-m="'+m+'">'+
+      (m<60?m+'m':'1h')+'</button>';}).join('');
+  bar.querySelectorAll('button').forEach(function(b){
+    b.onclick=function(){FBB=+b.dataset.m;drawFlowBias();};});
+
+  const none=function(msg){
+    Plotly.purge('flowbias');$('#fbstat').innerHTML='';$('#fbsub').textContent='';
+    $('#says-fb').textContent=msg;};
+  if(!f.t||!f.t.length){
+    none('No flow log for this ticker on this day.');return;}
+
+  const B={};let tcb=0,tcs=0,tpb=0,tps=0,tn=0;
+  for(let i=0;i<f.t.length;i++){
+    if(f.t[i]>now)break;                       /* replay: nothing from ahead */
+    const key=Math.floor(MINOF(f.t[i])/FBB)*FBB;
+    const e=B[key]||(B[key]=[0,0,0,0,0]);
+    e[0]+=f.cb[i];e[1]+=f.cs[i];e[2]+=f.pb[i];e[3]+=f.ps[i];e[4]+=f.n[i];
+    tcb+=f.cb[i];tcs+=f.cs[i];tpb+=f.pb[i];tps+=f.ps[i];tn+=f.n[i];
+  }
+  const keys=Object.keys(B).map(Number).sort(function(a,b){return a-b;});
+  if(!keys.length){none('No flow yet at this point in the session.');return;}
+
+  const net=keys.map(function(k){const e=B[k];
+    return ((e[0]+e[3])-(e[2]+e[1]))/1e6;});
+  const tr=[];
+  const bb=d.bars.filter(function(b){return b.t<=now;});
+  if(bb.length){
+    tr.push({type:'scatter',mode:'lines',x:bb.map(b=>DT(b.t)),y:bb.map(b=>b.c),
+      line:{color:'#ffffff',width:1.3},yaxis:'y',hoverinfo:'y',name:''});
+  }
+  tr.push({type:'bar',x:keys.map(k=>DT(HHMMOF(k))),y:net,yaxis:'y2',
+    /* The bucket is STAMPED at its start, so the bar must grow to the right
+       from there rather than straddle it -- otherwise the 10:00 bar covers
+       09:52 to 10:07 and reads against the wrong stretch of price. */
+    offset:0,width:FBB*60000*.88,
+    marker:{color:net.map(v=>v>=0?'#22c55e':'#ef4444'),line:{width:0}},
+    customdata:keys.map(function(k){const e=B[k];
+      return [HHMMOF(k),HHMMOF(k+FBB),(e[0]+e[3])/1e6,(e[2]+e[1])/1e6,e[4]];}),
+    hovertemplate:'%{customdata[0]}\u2013%{customdata[1]}<br>'+
+      'bullish $%{customdata[2]:.2f}M \u00b7 bearish $%{customdata[3]:.2f}M<br>'+
+      'net $%{y:.2f}M \u00b7 %{customdata[4]:,} contracts<extra></extra>',
+    name:''});
+
+  Plotly.react('flowbias',tr,Object.assign({},LAY,{height:400,
+    showlegend:false,bargap:0,
+    xaxis:Object.assign({},AX,{type:'date',nticks:9,tickformat:'%H:%M',
+      anchor:'y2'}),
+    yaxis:Object.assign({},AX,{domain:[.42,1]}),
+    yaxis2:Object.assign({},AX,{domain:[0,.33],zeroline:true,
+      title:{text:'net $M',font:{size:9,color:'#4b5565'}}}),
+    margin:{l:58,r:14,t:6,b:28}}),CFG);
+
+  const bull=(tcb+tps)/1e6, bear=(tpb+tcs)/1e6, last=net[net.length-1];
+  const lbl=FBB<60?FBB+'m':'1h';
+  $('#fbsub').textContent='every print in the log, bucketed to '+lbl+
+    ' \u00b7 through '+now;
+  $('#fbstat').innerHTML='<table><tr><th>Contracts</th>'+
+    '<th>Bullish premium</th><th>Bearish premium</th><th>Net calls bought</th>'+
+    '<th>Net puts bought</th><th>Flow bias \u00b7 '+lbl+'</th></tr><tr>'+
+    '<td>'+fmt(tn,0)+'</td>'+
+    '<td class="pos">$'+pyFixed(bull,1)+'M</td>'+
+    '<td class="neg">$'+pyFixed(bear,1)+'M</td>'+
+    '<td>'+pySigned((tcb-tcs)/1e6,1)+'M</td>'+
+    '<td>'+pySigned((tpb-tps)/1e6,1)+'M</td>'+
+    '<td class="'+(last>=0?'pos':'neg')+'">'+
+      (last>=0?'Leaning bullish ':'Leaning bearish ')+
+      pySigned(last,1)+'</td></tr></table>';
+
+  /* Share of buckets leaning each way, which is the thing the running total
+     hides: a session can finish net flat having spent every bucket of the
+     morning bullish and every bucket of the afternoon bearish. */
+  const up=net.filter(v=>v>0).length;
+  $('#says-fb').innerHTML='Through '+now+', <b>$'+pyFixed(bull,1)+
+    'M</b> of premium leaned bullish against <b>$'+pyFixed(bear,1)+
+    'M</b> bearish, a net of <b>'+pySigned(bull-bear,1)+'M</b> across '+
+    fmt(tn,0)+' contracts. '+up+' of '+net.length+' '+lbl+
+    ' buckets leaned bullish, and the latest reads <b>'+
+    (last>=0?'bullish ':'bearish ')+pySigned(last,1)+'</b>.';
 }
 
 /* Regime box on the Trend Matrix tab.
@@ -3586,7 +4072,154 @@ function applyLive(delta){
   return true;
 }
 
+/* ---------------------------------------------------------------------
+   Previous sessions.
+
+   The desk is built around ONE day: the extractors read
+   archive/<date>/<sym>_snapshots.jsonl.gz and write data/day.json, and the
+   live loop rebuilds today every 70 s. To look at a Tuesday, that same
+   extraction has to be run for the Tuesday -- there is no shortcut,
+   because the per-cycle grids and the whale prints only exist in the
+   archive.
+
+   So the server does it on request, into data/days/<date>/, and keeps the
+   result. First visit to a date costs ~40 s; every visit after that is
+   instant. The live files are never touched, so a rebuild cannot half-
+   write the day the desk is currently showing.
+
+   Only FOUR of the six files are date-scoped. bots.json (the paper-bot
+   ledger), extremes.json and longvr.json (ten years of daily closes) are
+   the same whichever session you are looking at, so they are left alone --
+   which is also why switching days does not disturb the Strategy Desk tab.
+
+   This needs a server, so it is absent from the Streamlit viewer: that
+   page is handed a payload and has nothing to ask. make_desk_template.py
+   hides the picker there rather than leaving a control that cannot work.
+   --------------------------------------------------------------------- */
+let DAYBASE='../data/';         /* where the four files are being read from */
+let VIEWDATE='';                /* '' = today, the live view */
+
+function dayNote(msg,cls){
+  const el=$('#daynote'); if(!el)return;
+  /* 'block', not '': an empty string falls back to the stylesheet, and
+     the stylesheet says display:none -- so the banner had text and stayed
+     invisible. */
+  el.style.display=msg?'block':'none';
+  el.className=cls||'';
+  el.innerHTML=msg||'';
+}
+
+async function loadDays(){
+  const sel=$('#daypick'); if(!sel)return;
+  let j;
+  try{
+    const r=await fetch('/days',{cache:'no-store'});
+    /* A 404 is the standalone bundle or the Streamlit viewer: no server to
+       build anything, so there is nothing to offer. r.ok is checked
+       because a 404 body parses as neither JSON nor an exception on every
+       host. */
+    if(!r.ok)throw new Error(r.status);
+    j=await r.json();
+  }catch(e){ sel.style.display='none'; return; }
+  /* The server lists every archived date before today. On a weekend or a
+     holiday the LIVE file is still the last session, so that session would
+     appear twice -- once as "Today, live" and once as a 40-second rebuild
+     of what is already on screen. Drop the duplicate and say what the live
+     view actually is, since on a Saturday "Today" is Friday. */
+  const liveDate=((DAY||{})[SYM]||{}).date||'';
+  const days=((j&&j.days)||[]).filter(function(d){return d.date!==liveDate;});
+  if(!days.length){ sel.style.display='none'; return; }
+  sel.innerHTML='<option value="">'+
+    (liveDate?liveDate+' \u00b7 live':'Today \u00b7 live')+'</option>'+
+    days.map(function(d){
+      return '<option value="'+d.date+'">'+d.date+
+        (d.built?'':' \u00b7 rebuild')+'</option>';}).join('');
+  sel.value=VIEWDATE;
+  sel.onchange=function(){ switchDay(sel.value); };
+}
+
+async function switchDay(date){
+  const sel=$('#daypick');
+  if(date===VIEWDATE)return;
+  if(!date){                                  /* back to the live view */
+    sel.disabled=true;
+    dayNote('Loading today\u2026','work');
+    try{
+      DAYBASE='../data/'; VIEWDATE='';
+      await loadDayFiles();
+      dayNote('');
+      LIVE_SEEN=null;                         /* let the poller re-sync */
+    }catch(e){ dayNote('Could not load today: '+e.message); }
+    sel.disabled=false; sel.value=''; return;
+  }
+  sel.disabled=true;
+  dayNote('Building '+date+'\u2026 the first look at a session takes about '+
+          '40 seconds, because every cycle is re-read from the archive. '+
+          'Later visits are instant.','work');
+  let j;
+  try{
+    j=await fetch('/build?date='+encodeURIComponent(date),
+                  {cache:'no-store'}).then(r=>r.json());
+  }catch(e){
+    dayNote('Build request failed: '+e.message);
+    sel.disabled=false; sel.value=VIEWDATE; return;
+  }
+  if(!j||!j.ok){
+    dayNote('Could not build '+date+': '+((j&&j.err)||'unknown'));
+    sel.disabled=false; sel.value=VIEWDATE; return;
+  }
+  try{
+    DAYBASE='../data/days/'+date+'/'; VIEWDATE=date;
+    await loadDayFiles();
+  }catch(e){
+    DAYBASE='../data/'; VIEWDATE='';
+    dayNote('Built '+date+' but could not load it: '+e.message);
+    sel.disabled=false; sel.value=''; return;
+  }
+  const skipped=(j.skipped||[]).length
+    ? ' Some panels are missing for this day ('+j.skipped.join(', ')+').' : '';
+  dayNote('<b>Showing '+date+'</b> \u2014 a past session, not live.'+skipped+
+          ' The Strategy Desk and the long-horizon panel still show today.',
+          '');
+  sel.disabled=false;
+}
+
+/* The four date-scoped files, from wherever DAYBASE points. Shared by the
+   picker and by the live reload so there is one definition of what a day
+   is made of. */
+async function loadDayFiles(){
+  const get=function(n,dflt){
+    return fetch(DAYBASE+n,{cache:'no-store'})
+      .then(function(r){return r.ok?r.json():dflt;})
+      .catch(function(){return dflt;});};
+  /* day, regime and alerts. reasons.json is built for the day but nothing
+     on the page reads it since the lean meter came off on 2026-12-12. */
+  const [day,reg,alr]=await Promise.all([
+    fetch(DAYBASE+'day.json',{cache:'no-store'}).then(function(r){
+      if(!r.ok)throw new Error('day.json '+r.status); return r.json();}),
+    get('regime.json',{tickers:{}}),
+    get('alerts.json',{tickers:{}})]);
+  DAY=day; REG=reg||{tickers:{}}; ALR=alr||{tickers:{}};
+  Object.keys(DAY).forEach(function(sy){
+    const pr=DAY[sy].prints;
+    if(pr)pr.sort(function(a,b){return a.ts<b.ts?1:a.ts>b.ts?-1:0;});});
+  if(!DAY[SYM])SYM=Object.keys(DAY)[0];
+  /* was hard-coded to the live file, so it still read Friday while you
+     were looking at a Tuesday */
+  const sEl=$('#src');
+  if(sEl)sEl.textContent='archive/'+((DAY[SYM]||{}).date||'');
+  const n=DAY[SYM].timeline.length;
+  TI=n-1;
+  const sl=$('#slider'); if(sl){sl.max=n-1; sl.value=TI;}
+  LIVE_FRESH=Date.now();
+  render();
+}
+
 async function pollStamp(){
+  /* A past session is a still picture. Polling would pull today's data in
+     underneath it on the next rebuild, which is how you end up reading
+     Tuesday's walls against Friday's price. */
+  if(VIEWDATE)return;
   let j;
   try{
     j=await fetch('/stamp',{cache:'no-store'}).then(r=>r.json());
@@ -3620,7 +4253,7 @@ function render(){
   $('#stamp').textContent=d.date+' '+p.t+' CT'+(d.partial?' \u00b7 SESSION RUNNING':'');
   $('#tolive').textContent=d.partial?'Jump to latest':'Jump to close';
   $('#tlab').textContent=p.t;
-  drawMain();drawGauges();drawHeat();drawGrid();drawVOI();drawStren();drawToday();
+  drawMain();drawVol();drawGauges();drawHeat();drawWallRuns();drawGrid();drawVOI();drawStren();drawToday();drawFlowBias();
   drawTmat();drawRegime();drawRgRow();drawRgVr();drawTmStrip();drawBots();
   drawTChips();drawGSay();drawEM();
   drawPTiles();drawOIDte();drawThresh();
@@ -3668,6 +4301,7 @@ Promise.resolve(__PAYLOAD__).then(function(a){
   $('#src').textContent='archive/'+((DAY.SPX||{}).date||'');
   $('#tkr').innerHTML=Object.keys(DAY).map(k=>'<option>'+k+'</option>').join('');
   $('#tkr').onchange=e=>setSym(e.target.value);
+  loadDays();
   $('#slider').oninput=e=>{TI=+e.target.value;render();};
   $('#tolive').onclick=()=>{TI=DAY[SYM].timeline.length-1;
     $('#slider').value=TI;render();};
