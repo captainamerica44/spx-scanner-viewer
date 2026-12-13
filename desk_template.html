@@ -499,6 +499,37 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 .nwx{flex:0 0 360px;border-left:1px solid #1b2433;padding-left:16px}
 .nwxh{color:#64748b;font-size:10px;letter-spacing:.06em;margin:0 0 8px}
 .nwxbox{min-height:60px}
+/* The source badge. Three feeds share one list, so every row has to say
+   whose it is -- a Truth post and a Newsquawk headline read identically
+   without it. Colour carries the same information as the text for quick
+   scanning, never instead of it. */
+.nwsrc{display:inline-block;font-size:8px;font-weight:700;letter-spacing:.08em;
+  padding:1px 5px;border-radius:4px;margin-right:6px;vertical-align:1px;
+  border:1px solid transparent;white-space:nowrap}
+.nwsrc.newsquawk{color:#7dd3fc;border-color:#1e3a5f;background:#0d1b2a}
+.nwsrc.trump{color:#fbbf24;border-color:#4a3a14;background:#241d0d}
+.nwsrc.marketwatch{color:#86efac;border-color:#1c3d2a;background:#0d1f16}
+.nwsrc.sentisense{color:#c4b5fd;border-color:#36275e;background:#171331}
+.nwsrc.other{color:#94a3b8;border-color:#2a3444;background:#131922}
+/* Sentiment and impact, SentiSense only -- the reason that feed is here.
+   Both are numbers as well as colours: a pill that only had a colour
+   would be unreadable to anyone who cannot separate the two, and
+   unreadable in a screenshot. */
+.nwsn{display:inline-block;font-size:9px;font-weight:700;padding:1px 5px;
+  border-radius:4px;margin-right:5px;vertical-align:1px;
+  font-variant-numeric:tabular-nums}
+.nwsn.pos{color:#4ade80;background:#0c1f14;border:1px solid #1c3d2a}
+.nwsn.neg{color:#f87171;background:#210f0f;border:1px solid #4a1f1f}
+.nwsn.flat{color:#94a3b8;background:#141a24;border:1px solid #27303f}
+.nwimp{display:inline-block;font-size:9px;color:#8aa0bd;margin-right:5px;
+  vertical-align:1px;font-variant-numeric:tabular-nums}
+.nwsf{display:flex;gap:5px}
+.nwsf button{background:#0f1520;border:1px solid #243047;color:#64748b;
+  font:inherit;font-size:9px;font-weight:700;letter-spacing:.06em;
+  padding:3px 8px;border-radius:6px;cursor:pointer}
+.nwsf button.on{color:#cbd5e1;border-color:#3b82f6}
+.nwsf button:hover{border-color:#3b82f6}
+@media(max-width:560px){.nwsf{flex-wrap:wrap}}
 .nwxoff{color:#64748b;font-size:11px;line-height:1.5}
 .nwxnote{color:#fbbf24;font-size:10px;line-height:1.45;margin:0 0 7px}
 .nwxblk+.nwxblk{margin-top:18px;border-top:1px solid #1b2433;padding-top:14px}
@@ -517,7 +548,9 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
   white-space:nowrap}
 .nwtog:hover{border-color:#3b82f6;color:#cbd5e1}
 .nwtog.on{border-color:#3b82f6;color:#7dd3fc}
-@media(max-width:560px){.nwt{flex-basis:38px}.nwlist{max-height:none}}
+.nwt.nwtd{flex-basis:62px;color:#7a8696}
+@media(max-width:560px){.nwt{flex-basis:38px}.nwt.nwtd{flex-basis:56px}
+  .nwlist{max-height:none}}
 
 /* ---- Recovery tab (weekly Market Recovery Watch). Reads weekly/recovery_history.json,
    written once a week by the Saturday report. Nothing here moves with the replay slider. */
@@ -883,9 +916,9 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
     <div class="nwbar">
       <input id="nwq" class="nwq" type="search" autocomplete="off"
         placeholder="filter headlines &mdash; Fed, CPI, NFLX, OPEC">
+      <span class="nwsf" id="nwsf"></span>
       <span class="nwcount" id="nwcount"></span>
       <button id="nwtvtog" class="nwtog" type="button">TradingView</button>
-      <button id="nwxtog" class="nwtog" type="button">+ X timeline</button>
     </div>
     <div id="nwamb" class="amb" style="display:none"></div>
     <div class="nwwrap">
@@ -895,10 +928,6 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
           <div class="nwxh">TRADINGVIEW NEWS FEED</div>
           <div class="nwxnote" id="nwtvnote" style="display:none"></div>
           <div class="nwxbox" id="nwtvbox"></div>
-        </div>
-        <div class="nwxblk" id="nwxblk" style="display:none">
-          <div class="nwxh">@NEWSQUAWK ON X</div>
-          <div class="nwxbox" id="nwxbox"></div>
         </div>
       </div>
     </div>
@@ -5585,6 +5614,15 @@ async function pollStamp(){
    have seen it, and that is a different number. On the first poll they are
    far apart: the backfill logged 50 Friday headlines on Saturday. */
 let NEWS=null, NWQ='', NWSEEN=null, NWMARK=0;
+/* Which sources are switched on. Absent from the object means on, so a
+   feed added later shows up without anyone clearing their localStorage. */
+let NWOFF={};
+try{ NWOFF=JSON.parse(localStorage.getItem('walldesk_news_off')||'{}')||{}; }
+catch(e){ NWOFF={}; }
+const NWSRC={newsquawk:'NEWSQUAWK', trump:'TRUMP', marketwatch:'MARKETWATCH',
+             sentisense:'SENTISENSE'};
+function nwSrcName(k){ return NWSRC[k]||(k||'FEED').toUpperCase(); }
+function nwSrcOn(k){ return !NWOFF[k]; }
 try{ NWSEEN=localStorage.getItem('walldesk_news_seen')||''; }catch(e){ NWSEEN=''; }
 
 function nwEsc(x){ return String(x==null?'':x)
@@ -5595,8 +5633,35 @@ function nwEsc(x){ return String(x==null?'':x)
    on this format (DT() builds the same thing), so a lexical compare IS a
    chronological one and no Date parsing is needed. */
 function nwCut(){
-  const d=DAY[SYM], p=d&&d.timeline&&d.timeline[TI];
-  return p?DT(p.t):'9999-99-99 99:99:99';
+  const d=DAY[SYM], tl=(d&&d.timeline)||[];
+  const p=tl[TI];
+  if(!p)return '9999-99-99 99:99:99';
+  /* AT THE LIVE EDGE THE CUT IS NOW, NOT THE LAST BAR.
+     The filter exists so that replaying Thursday 10:00 cannot show you a
+     headline from Thursday 14:00 -- that is real and stays. But applying
+     it at the end of the tape broke the thing the weekend feeds were
+     added for: on a Sunday the desk shows FRIDAY, the last bar is Friday
+     14:58, and every weekend headline sorted after it and vanished. 23
+     of 100 were hidden, which was all of MarketWatch and a third of the
+     Truth feed -- the two feeds that exist precisely because Newsquawk
+     shuts on Friday evening. Scrubbed back, the cut is the bar. Parked
+     at the end, you are looking at "latest", so the cut is now. */
+  if(TI>=tl.length-1)return nwNowCT();
+  return DT(p.t);
+}
+
+/* Now, in CT, in the same sortable string shape the feed stamps use.
+   Compared as text like every other timestamp here, so no Date parsing
+   and no timezone guessing on the page. */
+function nwNowCT(){
+  try{
+    const f=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',
+      year:'numeric',month:'2-digit',day:'2-digit',
+      hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+    const p={}; f.formatToParts(new Date()).forEach(function(x){p[x.type]=x.value;});
+    return p.year+'-'+p.month+'-'+p.day+' '+
+           (p.hour==='24'?'00':p.hour)+':'+p.minute+':'+p.second;
+  }catch(e){ return '9999-99-99 99:99:99'; }
 }
 
 function nwRows(){
@@ -5606,6 +5671,7 @@ function nwRows(){
   return NEWS.items.filter(function(i){
     const t=i.t||i.f||'';
     if(t>cut)return false;                 /* never later than the slider */
+    if(!nwSrcOn(i.src))return false;
     if(!q)return true;
     return (i.h||'').toLowerCase().indexOf(q)>=0 ||
            (i.k||[]).join(' ').toLowerCase().indexOf(q)>=0 ||
@@ -5644,18 +5710,27 @@ function drawNews(){
       (NEWS.error?' ('+NEWS.error+')':'');
   }
 
+  nwSf();
   const rows=nwRows();
   const total=(NEWS.items||[]).length;
-  sub.textContent=NEWS.source+' \u00b7 '+total+' headline'+(total===1?'':'s')+
+  const nf=Object.keys(NEWS.sources||{}).length||1;
+  sub.textContent=nf+' feed'+(nf===1?'':'s')+' \u00b7 '+total+
+    ' headline'+(total===1?'':'s')+
     ' \u00b7 pulled '+((NEWS.fetched_at||'').slice(11,16)||'--')+' CT';
+  /* At the live edge the cut is now, so "N at 11:54" would be noise --
+     it is simply everything. Scrubbed back it is the whole point. */
+  const d0=DAY[SYM], tl0=(d0&&d0.timeline)||[];
+  const atEnd=TI>=tl0.length-1;
   cnt.textContent=NWQ.trim()
     ? rows.length+' of '+total+' match'
-    : rows.length+' at '+(nwCut().slice(11,16));
+    : (atEnd ? rows.length+' shown'
+             : rows.length+' at '+(nwCut().slice(11,16)));
 
   if(!rows.length){
     list.innerHTML='<div class="nwempty">'+(NWQ.trim()
       ? 'Nothing matches \u201c'+nwEsc(NWQ.trim())+'\u201d.'
-      : 'No headlines published before this point in the session.')+
+      : 'No headlines published before this point in the session.'+
+        ' Scrub to the end of the slider for the latest.')+
       '</div>';
     return;
   }
@@ -5666,10 +5741,41 @@ function drawNews(){
     const fresh=mark&&(i.f||'')>mark;
     const chips=(i.k||[]).map(k=>'<span class="nwk">'+nwEsc(k)+'</span>').join('');
     const tip=(i.s||'')+(i.f&&i.f!==i.t?'\n\nlogged '+i.f+' CT':'');
+    const sk=i.src||'other';
+    const badge='<span class="nwsrc '+nwEsc(NWSRC[sk]?sk:'other')+'">'+
+      nwEsc(nwSrcName(sk))+'</span>';
+    /* SentiSense carries a sentiment (-1..+1) and an impact (0..10) that
+       no other feed here has. Shown as numbers, not just colours.
+       `in` rather than a truthiness test, because a sentiment of exactly
+       0 is a real reading -- the story is neutral -- and would vanish. */
+    let score='';
+    if('sent' in i && i.sent!==null){
+      const v=i.sent;
+      score+='<span class="nwsn '+(v>0.15?'pos':v<-0.15?'neg':'flat')+'" '+
+        'title="SentiSense sentiment, -1 to +1">'+pySigned(v,2)+'</span>';
+    }
+    if('imp' in i && i.imp!==null){
+      score+='<span class="nwimp" title="SentiSense impact, 0 to 10">'+
+        '\u25c6 '+pyFixed(i.imp,1)+'</span>';
+    }
+    /* The date rides in the row when the headline is not from the session
+       on screen. Over a weekend the list mixes Friday's tape with Sunday's
+       feeds, and bare clock times would make Sunday 10:25 look like it
+       happened before Friday 14:05. */
+    const sess=(DAY[SYM]||{}).date||'';
+    const sameDay=t.slice(0,10)===sess;
+    const when=sameDay?t.slice(11,16):(t.slice(5,10)+' '+t.slice(11,16));
     return '<div class="nwrow'+(fresh?' nwnew':'')+'">'+
-      '<span class="nwt" title="'+nwEsc(t)+' CT">'+nwEsc(t.slice(11,16))+'</span>'+
-      '<span class="nwb"><a class="nwh" href="'+nwEsc(i.u)+'" target="_blank" '+
-      'rel="noopener noreferrer" title="'+nwEsc(tip)+'">'+nwEsc(i.h)+'</a>'+
+      '<span class="nwt'+(sameDay?'':' nwtd')+'" title="'+nwEsc(t)+' CT">'+
+      nwEsc(when)+'</span>'+
+      '<span class="nwb">'+badge+score+
+      /* A story with no ticker has no page to link to -- their app has one
+         page per stock and none per story -- so it renders as plain text
+         rather than as an anchor to nowhere. */
+      (i.u ? '<a class="nwh" href="'+nwEsc(i.u)+'" target="_blank" '+
+             'rel="noopener noreferrer" title="'+nwEsc(tip)+'">'+
+             nwEsc(i.h)+'</a>'
+           : '<span class="nwh" title="'+nwEsc(tip)+'">'+nwEsc(i.h)+'</span>')+
       (chips?'<br>'+chips:'')+'</span></div>';
   }).join('');
 
@@ -5689,26 +5795,21 @@ function drawNews(){
   }
 }
 
-/* ---------------------------------------------------------------------
-   The official X profile timeline for @Newsquawk, as a second source to
-   read the RSS list against. The handle was taken from the link in
-   newsquawk.com's own footer, not from a search result: https://x.com/
-   newsquawk. Standard publish.x.com embed markup -- no API, no scraping,
-   no login, nothing stored.
+/* X TIMELINE: REMOVED 2026-12-13, and worth saying why rather than
+   leaving a gap. The column was built, shipped, and never once rendered.
+   X's syndication endpoint answers an anonymous embed with 429 Rate
+   limit exceeded -- confirmed as THEIR limit and not our code or our
+   handle by embedding @nasa, which failed identically. The column stood
+   there showing its own fallback message, which is worse than nothing:
+   it looks like a fault on this desk.
 
-   OFF until asked for, then remembered. The desk is otherwise entirely
-   local: it opens with no third-party request at all, and works with the
-   network down. Switching this on loads platform.twitter.com/widgets.js
-   on every page open from then on, which is a tracking script from a
-   company that is not in this stack. That is a fair trade when you want
-   the second source and a bad one taken by default, so the choice is
-   explicit and it sticks once made.
+   Do not re-add it as an embed. The only routes that would work are the
+   paid X API or scraping, and neither is on the table. This is also why
+   FirstSquawk and LiveSquawk are not on the desk: both publish free
+   only on X.
 
-   The script tag is injected on first enable rather than sitting in the
-   document, so a desk that never turns it on never fetches it. */
-const NWX_HANDLE='Newsquawk';
-let NWXON=false, NWXLOADED=false;
-try{ NWXON=localStorage.getItem('walldesk_news_x')==='1'; }catch(e){}
+   What replaced it is a third RSS feed, which is a better answer anyway
+   -- searchable, replay-aware and logged, none of which an embed is. */
 
 /* ---------------------------------------------------------------------
    TradingView's News Feed widget.
@@ -5754,7 +5855,7 @@ try{ const v=localStorage.getItem('walldesk_news_tv');
 
 function nwRail(){
   const rail=$('#nwrail');
-  if(rail)rail.style.display=(NWTVON||NWXON)?'':'none';
+  if(rail)rail.style.display=NWTVON?'':'none';
 }
 
 function nwtvRender(){
@@ -5823,6 +5924,41 @@ function nwtvRender(){
 
 /* Amber the moment the slider leaves the live edge: this column is live
    and the tape beside it may be days old. */
+/* The source toggles. Built from what the payload actually carries, not
+   from a hard-coded list, so a feed added or dropped in fetch_news.py
+   needs no change here. Counts are AT THE CURRENT CUT, which is the
+   number that matters: a toggle reading 0 tells you that feed published
+   nothing you can see from where the slider is standing. */
+function nwSf(){
+  const el=$('#nwsf');
+  if(!el||!NEWS||!NEWS.items)return;
+  const cut=nwCut(), seen=[], n={};
+  NEWS.items.forEach(function(i){
+    const k=i.src||'other';
+    if(n[k]===undefined){n[k]=0;seen.push(k);}
+    if((i.t||i.f||'')<=cut)n[k]++;
+  });
+  seen.sort();
+  el.innerHTML=seen.map(function(k){
+    return '<button type="button" data-src="'+nwEsc(k)+'" class="'+
+      (nwSrcOn(k)?'on':'')+'" title="'+nwEsc(nwSrcName(k))+
+      ' \u2014 click to hide">'+nwEsc(nwSrcName(k))+' '+n[k]+'</button>';
+  }).join('');
+  Array.prototype.forEach.call(el.querySelectorAll('button'),function(b){
+    b.onclick=function(){
+      const k=b.dataset.src;
+      /* Never let the last one be switched off: an empty list with no
+         explanation reads as a broken feed. */
+      const on=Object.keys(n).filter(nwSrcOn);
+      if(nwSrcOn(k)&&on.length<=1)return;
+      if(nwSrcOn(k))NWOFF[k]=1; else delete NWOFF[k];
+      try{ localStorage.setItem('walldesk_news_off',JSON.stringify(NWOFF)); }
+      catch(e){}
+      drawNews();
+    };
+  });
+}
+
 function nwtvNote(){
   const el=$('#nwtvnote');
   if(!el)return;
@@ -5832,56 +5968,6 @@ function nwtvNote(){
   if(!live)el.textContent='Live headlines \u2014 this column does not follow '+
     'the replay slider, so it is showing now, not '+
     ((d&&d.date)||'the session')+' '+((tl[TI]||{}).t||'')+'.';
-}
-
-function nwxRender(){
-  const col=$('#nwxblk'), box=$('#nwxbox'), tog=$('#nwxtog');
-  if(!col)return;
-  col.style.display=NWXON?'':'none';
-  nwRail();
-  if(tog){tog.classList.toggle('on',NWXON);
-          tog.textContent=(NWXON?'\u2212':'+')+' X timeline';}
-  if(!NWXON||NWXLOADED)return;
-  NWXLOADED=true;
-  box.innerHTML='<a class="twitter-timeline" data-theme="dark" '+
-    'data-dnt="true" '+
-    'data-height="600" data-chrome="noheader nofooter transparent" '+
-    'href="https://twitter.com/'+NWX_HANDLE+'?ref_src=twsrc%5Etfw">'+
-    'Posts by @'+NWX_HANDLE+'</a>';
-  const sc=document.createElement('script');
-  sc.async=true; sc.charset='utf-8';
-  sc.src='https://platform.twitter.com/widgets.js';
-  /* If X is blocked, down, or the embed never paints, say so rather than
-     leaving a silent empty column that looks like our bug. */
-  sc.onerror=function(){ nwxFailed('the widget script did not load'); };
-  document.head.appendChild(sc);
-  /* An iframe EXISTS even when the embed fails: X inserts the frame,
-     the request inside it comes back 429, and the frame is left at zero
-     height with no document. Measured on 2026-12-12. So the check is
-     "did it paint", not "is there a frame" -- the first version of this
-     passed on a visibly empty column. */
-  const painted=function(){
-    const f=box.querySelector('iframe');
-    return !!f&&f.getBoundingClientRect().height>40;
-  };
-  let tries=0;
-  const poll=setInterval(function(){
-    if(painted()){clearInterval(poll);return;}
-    if(++tries>=8){clearInterval(poll);
-      nwxFailed('X did not render it within 16 seconds \u2014 their '+
-        'syndication endpoint rate-limits anonymous embeds');}
-  },2000);
-}
-function nwxFailed(why){
-  const box=$('#nwxbox');
-  if(!box)return;
-  const f=box.querySelector('iframe');
-  if(f&&f.getBoundingClientRect().height>40)return;   /* it worked after all */
-  if(f)f.remove();
-  box.innerHTML='<div class="nwxoff">No X timeline \u2014 '+why+'. '+
-    'The headline list on the left is unaffected. '+
-    '<a class="nwh" href="https://x.com/'+NWX_HANDLE+'" target="_blank" '+
-    'rel="noopener noreferrer">Open @'+NWX_HANDLE+' on x.com</a></div>';
 }
 
 /* One request, outside the main bundle, and it refreshes on the same beat
@@ -6193,12 +6279,6 @@ Promise.resolve(__PAYLOAD__).then(function(a){
     try{ localStorage.setItem('walldesk_news_tv',NWTVON?'1':'0'); }catch(e){}
     nwtvRender();};
   nwtvRender();
-  const nx=$('#nwxtog');
-  if(nx)nx.onclick=function(){
-    NWXON=!NWXON;
-    try{ localStorage.setItem('walldesk_news_x',NWXON?'1':'0'); }catch(e){}
-    nwxRender();};
-  nwxRender();
   loadNews();setInterval(loadNews,60000);
   /* This page is rendered ONCE by streamlit_app.py and never rebuilt. Its
      feed fragment reruns on a timer and calls applyLive() with a ~16 KB
