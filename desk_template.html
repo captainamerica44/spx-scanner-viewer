@@ -5630,11 +5630,21 @@ try{ NWXON=localStorage.getItem('walldesk_news_x')==='1'; }catch(e){}
      - it is not in the CSV, so it cannot feed the headline-to-price
        research. Only Newsquawk can.
 
-   The snippet is the documented embed-widget-timeline.js, which the
-   docs confirm still works ("News Feed replaces the legacy Top Stories
-   widget ... Existing embeds keep working"). TradingView gates the
-   copy-paste code behind a free account; the legacy form needs none and
-   was verified rendering real headlines before this shipped. */
+   This is their News Feed Web Component with news-type="all", which is
+   the wire flow -- company filings, wire releases, the lot, minutes
+   old. It is NOT what shipped first. The first version used the legacy
+   embed-widget-timeline.js, which needs no account, and it turned out
+   that widget can only ever serve "Top Stories": TradingView's own
+   editorial digest, written to be read in 20 seconds and published
+   every few days. It was showing items two days old beside a live
+   tape. Four feed modes were tried (all_symbols, market stock, market
+   index, symbol SP:SPX) and every one returned the same stale digest;
+   passing newsType to it is ignored outright.
+
+   The real flow exists only in the Web Component, whose loader URL is
+   behind TradingView's free-account gate -- their docs print the tag
+   but write the script src as "https://.../tv-widget.js". The URL
+   below came from the account holder, not from guessing at theirs. */
 let NWTVON=true, NWTVLOADED=false;
 try{ const v=localStorage.getItem('walldesk_news_tv');
      if(v!==null)NWTVON=(v==='1'); }catch(e){}
@@ -5655,21 +5665,21 @@ function nwtvRender(){
   NWTVLOADED=true;
   /* In a srcdoc frame, NOT injected into this document.
 
-     TradingView's loader reads its settings from the script tag's own
-     text via document.currentScript. A script element built with
-     createElement and appended is async and dynamically inserted, for
-     which currentScript is null -- so the loader finds no config and
-     renders nothing. That is exactly what happened here first time: the
-     same snippet that worked in a plain HTML file failed when injected.
-     Letting an iframe's own parser handle the tag restores
-     currentScript, and has the side benefit of keeping their script out
-     of this document entirely. */
-  const cfg=JSON.stringify({feedMode:'all_symbols',isTransparent:true,
-    displayMode:'regular',width:'100%',height:600,colorTheme:'dark',
-    locale:'en'});
+     Their Web Component is an ES module and a custom element. It could
+     go straight in this document -- that is the format they recommend
+     -- but a frame keeps a third party's module out of the desk's own
+     DOM and lets the column load only when it is switched on. The
+     frame's parser also handles the module tag normally, which the
+     earlier iframe widget needed: that one read its config from
+     document.currentScript, which is null for a script appended with
+     createElement, so injecting it rendered a silent blank.
+
+     theme="dark" is NOT optional. Left off, the feed follows the
+     reader's browser, and on a light-mode machine it paints a white
+     column in the middle of a dark desk. Confirmed by rendering
+     theme="light" beside theme="dark": white against dark. */
   const fr=document.createElement('iframe');
   fr.setAttribute('title','TradingView News Feed');
-  fr.setAttribute('scrolling','no');
   fr.style.cssText='width:100%;height:600px;border:0;display:block';
   fr.srcdoc='<!doctype html><html><head><meta charset="utf-8">'+
     /* Both tags are split across a concatenation, as the script tag is
@@ -5678,27 +5688,28 @@ function nwtvRender(){
        there being exactly one -- which is how this was found: the
        drift guard refused to build rather than ship a wrong page.
        Writing it whole in this very comment broke it a second time. */
-    '<sty'+'le>html,body{margin:0;padding:0;background:transparent;'+
-    'overflow:hidden}</sty'+'le></head><body>'+
-    '<div class="tradingview-widget-container">'+
-    '<div class="tradingview-widget-container__widget"></div>'+
-    '<scr'+'ipt type="text/javascript" async '+
-    'src="https://s3.tradingview.com/external-embedding/'+
-    'embed-widget-timeline.js">'+cfg+'</scr'+'ipt>'+
-    '</div></body></html>';
+    '<sty'+'le>html,body{margin:0;padding:0;background:transparent}'+
+    '</sty'+'le>'+
+    '<scr'+'ipt type="module" src="https://widgets.tradingview-widget'+
+    '.com/w/en/tv-news-feed.js"></scr'+'ipt></head><body>'+
+    '<tv-news-feed news-type="all" layout-mode="flow" '+
+    'item-size="normal" assets-type="all" theme="dark"></tv-news-feed>'+
+    '</body></html>';
   box.innerHTML=''; box.appendChild(fr);
-  /* Same lesson the X column taught: an iframe that EXISTS is not an
-     iframe that rendered. Poll for one with real height. */
-  /* Same lesson the X column taught, one level deeper: our srcdoc frame
-     always exists, so the thing to check is TradingView's OWN frame
-     inside it. srcdoc inherits our origin, so we are allowed to look --
-     and we only measure, never read their content. */
+  /* Same lesson the X column taught -- an element that EXISTS is not
+     one that rendered -- but the thing to measure CHANGED with the
+     widget. The old iframe embed put a frame inside our frame, so the
+     check looked for that. A Web Component renders no frame at all, so
+     that check would have found nothing and deleted a working feed.
+     Measure the custom element's own height instead. It exposes no
+     shadowRoot to us, so height is the only honest signal; we measure
+     it and never read its content. */
   let n=0;
   const poll=setInterval(function(){
-    let inner=null;
-    try{ inner=fr.contentDocument&&
-               fr.contentDocument.querySelector('iframe'); }catch(e){}
-    if(inner&&inner.getBoundingClientRect().height>40){
+    let el=null;
+    try{ el=fr.contentDocument&&
+            fr.contentDocument.querySelector('tv-news-feed'); }catch(e){}
+    if(el&&el.getBoundingClientRect().height>40){
       clearInterval(poll); return; }
     if(++n>=10){clearInterval(poll);
       fr.remove();
