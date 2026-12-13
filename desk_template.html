@@ -467,6 +467,45 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 @media(max-width:860px){.rdgrid{grid-template-columns:1fr}
  .rdcell{border-right:none;border-bottom:1px solid #141a26}
  .rdcell:last-child{border-bottom:none}}
+
+/* ---- News ------------------------------------------------------- */
+.nwbar{display:flex;align-items:center;gap:10px;margin:2px 0 10px}
+.nwq{flex:1;min-width:0;background:#0f1520;border:1px solid #243047;
+  border-radius:8px;color:#cbd5e1;padding:7px 10px;font:12px/1.4 inherit}
+.nwq:focus{outline:none;border-color:#3b82f6}
+.nwq::placeholder{color:#4a5568}
+.nwcount{color:#64748b;font-size:10px;white-space:nowrap}
+.nwlist{max-height:620px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.nwrow{display:flex;gap:10px;padding:8px 2px;border-bottom:1px solid #1b2433;
+  align-items:baseline}
+.nwrow:last-child{border-bottom:0}
+.nwt{color:#64748b;font-size:10px;font-family:ui-monospace,monospace;
+  white-space:nowrap;flex:0 0 42px}
+.nwb{flex:1;min-width:0}
+.nwh{color:#cbd5e1;text-decoration:none;font-size:12px;line-height:1.45}
+.nwh:hover{color:#dbeafe;text-decoration:underline}
+.nwk{display:inline-block;margin:3px 4px 0 0;padding:1px 5px;border-radius:4px;
+  background:#1e293b;color:#7dd3fc;font-size:9px;
+  font-family:ui-monospace,monospace;letter-spacing:.02em}
+/* Brief, and it fades: a marker that something arrived, not a state to
+   read. The row stays legible the whole way through. */
+.nwnew{animation:nwfade 9s ease-out forwards}
+@keyframes nwfade{0%{background:#15304d}70%{background:#15304d}
+  100%{background:transparent}}
+.nwnew .nwt{color:#7dd3fc}
+.nwempty{color:#64748b;font-size:11px;padding:10px 2px}
+.nwwrap{display:flex;gap:16px;align-items:flex-start}
+.nwmain{flex:1;min-width:0}
+.nwx{flex:0 0 360px;border-left:1px solid #1b2433;padding-left:16px}
+.nwxh{color:#64748b;font-size:10px;letter-spacing:.06em;margin:0 0 8px}
+.nwxbox{min-height:60px}
+.nwxoff{color:#64748b;font-size:11px;line-height:1.5}
+.nwtog{background:#141c28;border:1px solid #243047;border-radius:8px;
+  color:#94a3b8;padding:6px 10px;font:11px/1 inherit;cursor:pointer;
+  white-space:nowrap}
+.nwtog:hover{border-color:#3b82f6;color:#cbd5e1}
+.nwtog.on{border-color:#3b82f6;color:#7dd3fc}
+@media(max-width:560px){.nwt{flex-basis:38px}.nwlist{max-height:none}}
   /* No server here, so nothing can rebuild a past session. The page
      hides the picker itself when /days 404s, but hide it in the stylesheet
      too: otherwise it flashes on screen for the length of that round trip
@@ -489,7 +528,7 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
   <div class="mono dim" id="vix"></div>
   <div class="pnl mono" id="pnlchip" title="Combined realised P&amp;L across the
  paper bots. Click for the Strategy Desk."></div>
-  <div class="stamp mono">mockup &middot; <b id="stamp">--</b><span
+  <div class="stamp mono"><b id="stamp">--</b><span
     id="tickstamp" class="tickst"></span><span id="livedot"></span></div>
 </div>
 
@@ -788,17 +827,26 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 </div>
 
 <div class="page" id="p-news">
-  <div class="card"><h2>News</h2>
-    <div class="stub">Not wired. The inventory found the path: this session has a live
-      <b>Alpha Vantage connector with NEWS_SENTIMENT</b>, which returns per-ticker headline
-      sentiment and needs no local API key &mdash; better than
-      <b>robin_stocks.get_news()</b>, which exists but returns headlines only.<br><br>
-      Left as a stub on purpose: wiring an external feed into a mockup would make the page
-      depend on a network call before you have decided the layout.</div></div>
+  <div class="card"><h2>News <span class="sub" id="nwsub">loading&hellip;</span></h2>
+    <div class="nwbar">
+      <input id="nwq" class="nwq" type="search" autocomplete="off"
+        placeholder="filter headlines &mdash; Fed, CPI, NFLX, OPEC">
+      <span class="nwcount" id="nwcount"></span>
+      <button id="nwxtog" class="nwtog" type="button">+ X timeline</button>
+    </div>
+    <div id="nwamb" class="amb" style="display:none"></div>
+    <div class="nwwrap">
+      <div class="nwmain"><div id="nwlist" class="nwlist"></div></div>
+      <div class="nwx" id="nwxcol" style="display:none">
+        <div class="nwxh">@NEWSQUAWK ON X</div>
+        <div class="nwxbox" id="nwxbox"></div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="dim" style="font-size:10px;margin:18px 2px 0">
-  Mockup built from <span class="mono" id="src">archive/</span>. Reads only &mdash;
+  Built from <span class="mono" id="src">archive/</span>. Reads only &mdash;
   nothing in Stock_data was created, changed or moved.
 </div>
 
@@ -5153,6 +5201,20 @@ async function reloadData(){
 function applyLive(delta){
   if(!delta||!delta.t)return false;
   let touched=false;
+  /* Headlines REPLACE rather than merge -- see desk_export.live(). Done
+     before the early returns below so a delta for another session still
+     refreshes the news, which is not session-scoped.
+
+     The delta drops each item's summary, which is most of its bytes and
+     only ever a tooltip, so carry over the one we already hold for the
+     same link. A headline the delta introduces simply has none until the
+     next full desk load, six minutes at the outside. */
+  if(delta.news&&delta.news.items){
+    const had={};
+    ((NEWS&&NEWS.items)||[]).forEach(function(i){ if(i.u&&i.s)had[i.u]=i.s; });
+    delta.news.items.forEach(function(i){ if(!i.s&&had[i.u])i.s=had[i.u]; });
+    NEWS=delta.news;
+    try{drawNews();}catch(e){}}
   const atEnd=(TI>=(DAY[SYM]||{timeline:[]}).timeline.length-1);
   Object.keys(delta.t).forEach(function(sy){
     const d=DAY[sy], s=delta.t[sy];
@@ -5381,6 +5443,202 @@ async function pollStamp(){
     (j.built?'; last rebuild finished '+j.built:'')+'.');
 }
 
+/* ---------------------------------------------------------------------
+   The News tab.
+
+   Fetched SEPARATELY from the main bundle, on purpose. Everything else on
+   this page arrives in one Promise.all that build_standalone and the
+   viewer template both rewrite into a single inlined payload. Adding
+   news.json there would change the phone and Streamlit builds, which this
+   part is explicitly not to touch. A standalone fetch costs one request,
+   fails soft, and leaves those two builds byte-identical -- they simply
+   show the "not available" line.
+
+   The replay cut uses PUBLISHED time, not when we logged it. "Never show a
+   headline published after the clock on the slider" is the honest rule and
+   it cannot leak the future. first_seen is still carried on every row, as
+   the title text and in the CSV, because the research question -- how long
+   after a headline does price move -- needs to know when we could actually
+   have seen it, and that is a different number. On the first poll they are
+   far apart: the backfill logged 50 Friday headlines on Saturday. */
+let NEWS=null, NWQ='', NWSEEN=null, NWMARK=0;
+try{ NWSEEN=localStorage.getItem('walldesk_news_seen')||''; }catch(e){ NWSEEN=''; }
+
+function nwEsc(x){ return String(x==null?'':x)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  .replace(/"/g,'&quot;'); }
+
+/* 'YYYY-MM-DD HH:MM:SS' -> comparable string. The log and the slider agree
+   on this format (DT() builds the same thing), so a lexical compare IS a
+   chronological one and no Date parsing is needed. */
+function nwCut(){
+  const d=DAY[SYM], p=d&&d.timeline&&d.timeline[TI];
+  return p?DT(p.t):'9999-99-99 99:99:99';
+}
+
+function nwRows(){
+  if(!NEWS||!NEWS.items)return [];
+  const cut=nwCut();
+  const q=NWQ.trim().toLowerCase();
+  return NEWS.items.filter(function(i){
+    const t=i.t||i.f||'';
+    if(t>cut)return false;                 /* never later than the slider */
+    if(!q)return true;
+    return (i.h||'').toLowerCase().indexOf(q)>=0 ||
+           (i.k||[]).join(' ').toLowerCase().indexOf(q)>=0 ||
+           (i.s||'').toLowerCase().indexOf(q)>=0;
+  }).sort(function(a,b){const x=a.t||a.f||'',y=b.t||b.f||'';
+                        return x<y?1:x>y?-1:0;});     /* newest first */
+}
+
+function drawNews(){
+  const list=$('#nwlist'), sub=$('#nwsub'), cnt=$('#nwcount'),
+        amb=$('#nwamb');
+  if(!list)return;
+
+  if(!NEWS){
+    sub.textContent='';
+    list.innerHTML='<div class="nwempty">No headline feed here. '+
+      'data/news.json is written by the live desk only \u2014 the phone and '+
+      'viewer builds do not carry it.</div>';
+    cnt.textContent='';
+    return;
+  }
+
+  /* Amber, never fatal: the last headlines stay on screen. */
+  if(amb){
+    const stale=!NEWS.ok;
+    amb.style.display=stale?'':'none';
+    if(stale)amb.textContent='Feed last updated '+
+      ((NEWS.last_ok||'--').slice(11,16)||'--')+
+      ' CT. Showing the last headlines we have.'+
+      (NEWS.error?' ('+NEWS.error+')':'');
+  }
+
+  const rows=nwRows();
+  const total=(NEWS.items||[]).length;
+  sub.textContent=NEWS.source+' \u00b7 '+total+' headline'+(total===1?'':'s')+
+    ' \u00b7 pulled '+((NEWS.fetched_at||'').slice(11,16)||'--')+' CT';
+  cnt.textContent=NWQ.trim()
+    ? rows.length+' of '+total+' match'
+    : rows.length+' at '+(nwCut().slice(11,16));
+
+  if(!rows.length){
+    list.innerHTML='<div class="nwempty">'+(NWQ.trim()
+      ? 'Nothing matches \u201c'+nwEsc(NWQ.trim())+'\u201d.'
+      : 'No headlines published before this point in the session.')+
+      '</div>';
+    return;
+  }
+
+  const mark=NWSEEN||'';
+  list.innerHTML=rows.map(function(i){
+    const t=(i.t||i.f||'');
+    const fresh=mark&&(i.f||'')>mark;
+    const chips=(i.k||[]).map(k=>'<span class="nwk">'+nwEsc(k)+'</span>').join('');
+    const tip=(i.s||'')+(i.f&&i.f!==i.t?'\n\nlogged '+i.f+' CT':'');
+    return '<div class="nwrow'+(fresh?' nwnew':'')+'">'+
+      '<span class="nwt" title="'+nwEsc(t)+' CT">'+nwEsc(t.slice(11,16))+'</span>'+
+      '<span class="nwb"><a class="nwh" href="'+nwEsc(i.u)+'" target="_blank" '+
+      'rel="noopener noreferrer" title="'+nwEsc(tip)+'">'+nwEsc(i.h)+'</a>'+
+      (chips?'<br>'+chips:'')+'</span></div>';
+  }).join('');
+
+  /* Move the "seen" marker only while the tab is actually open, and only
+     after the highlight has had time to be noticed. Doing it on every
+     render would mean nothing is ever new; doing it on load would mean a
+     tab you never opened still cleared its own badge. */
+  const open=$('#p-news')&&$('#p-news').classList.contains('on');
+  if(open&&!NWMARK){
+    NWMARK=setTimeout(function(){
+      NWMARK=0;
+      let mx=NWSEEN||'';
+      (NEWS.items||[]).forEach(function(i){ if((i.f||'')>mx)mx=i.f||''; });
+      NWSEEN=mx;
+      try{ localStorage.setItem('walldesk_news_seen',mx); }catch(e){}
+    },9000);
+  }
+}
+
+/* ---------------------------------------------------------------------
+   The official X profile timeline for @Newsquawk, as a second source to
+   read the RSS list against. The handle was taken from the link in
+   newsquawk.com's own footer, not from a search result: https://x.com/
+   newsquawk. Standard publish.x.com embed markup -- no API, no scraping,
+   no login, nothing stored.
+
+   OFF until asked for, then remembered. The desk is otherwise entirely
+   local: it opens with no third-party request at all, and works with the
+   network down. Switching this on loads platform.twitter.com/widgets.js
+   on every page open from then on, which is a tracking script from a
+   company that is not in this stack. That is a fair trade when you want
+   the second source and a bad one taken by default, so the choice is
+   explicit and it sticks once made.
+
+   The script tag is injected on first enable rather than sitting in the
+   document, so a desk that never turns it on never fetches it. */
+const NWX_HANDLE='Newsquawk';
+let NWXON=false, NWXLOADED=false;
+try{ NWXON=localStorage.getItem('walldesk_news_x')==='1'; }catch(e){}
+
+function nwxRender(){
+  const col=$('#nwxcol'), box=$('#nwxbox'), tog=$('#nwxtog');
+  if(!col)return;
+  col.style.display=NWXON?'':'none';
+  if(tog){tog.classList.toggle('on',NWXON);
+          tog.textContent=(NWXON?'\u2212':'+')+' X timeline';}
+  if(!NWXON||NWXLOADED)return;
+  NWXLOADED=true;
+  box.innerHTML='<a class="twitter-timeline" data-theme="dark" '+
+    'data-dnt="true" '+
+    'data-height="600" data-chrome="noheader nofooter transparent" '+
+    'href="https://twitter.com/'+NWX_HANDLE+'?ref_src=twsrc%5Etfw">'+
+    'Posts by @'+NWX_HANDLE+'</a>';
+  const sc=document.createElement('script');
+  sc.async=true; sc.charset='utf-8';
+  sc.src='https://platform.twitter.com/widgets.js';
+  /* If X is blocked, down, or the embed never paints, say so rather than
+     leaving a silent empty column that looks like our bug. */
+  sc.onerror=function(){ nwxFailed('the widget script did not load'); };
+  document.head.appendChild(sc);
+  /* An iframe EXISTS even when the embed fails: X inserts the frame,
+     the request inside it comes back 429, and the frame is left at zero
+     height with no document. Measured on 2026-12-12. So the check is
+     "did it paint", not "is there a frame" -- the first version of this
+     passed on a visibly empty column. */
+  const painted=function(){
+    const f=box.querySelector('iframe');
+    return !!f&&f.getBoundingClientRect().height>40;
+  };
+  let tries=0;
+  const poll=setInterval(function(){
+    if(painted()){clearInterval(poll);return;}
+    if(++tries>=8){clearInterval(poll);
+      nwxFailed('X did not render it within 16 seconds \u2014 their '+
+        'syndication endpoint rate-limits anonymous embeds');}
+  },2000);
+}
+function nwxFailed(why){
+  const box=$('#nwxbox');
+  if(!box)return;
+  const f=box.querySelector('iframe');
+  if(f&&f.getBoundingClientRect().height>40)return;   /* it worked after all */
+  if(f)f.remove();
+  box.innerHTML='<div class="nwxoff">No X timeline \u2014 '+why+'. '+
+    'The headline list on the left is unaffected. '+
+    '<a class="nwh" href="https://x.com/'+NWX_HANDLE+'" target="_blank" '+
+    'rel="noopener noreferrer">Open @'+NWX_HANDLE+' on x.com</a></div>';
+}
+
+/* One request, outside the main bundle, and it refreshes on the same beat
+   as the server's own poll. */
+function loadNews(){
+  return fetch('../data/news.json',{cache:'no-store'})
+    .then(function(r){ return r.ok?r.json():null; })
+    .then(function(j){ if(j){NEWS=j;drawNews();} })
+    .catch(function(){ /* no feed here; drawNews already says so */ });
+}
+
 function render(){
   const d=DAY[SYM],p=d.timeline[TI],em=d.em||{};
   $('#spot').textContent=fmt(p.s);
@@ -5396,7 +5654,7 @@ function render(){
   drawEdgeSwitch();drawMain();drawVol();drawBands();drawGauges();drawHeat();drawOIHeat();drawWallRuns();drawGrid();drawVOI();drawStren();drawToday();drawFlowBias();
   drawTmat();drawRegime();drawRgRow();drawRgVr();drawTmStrip();drawBots();
   drawTChips();drawGSay();drawEM();
-  drawPTiles();drawOIDte();drawThresh();drawPnlChip();drawRead();
+  drawPTiles();drawOIDte();drawThresh();drawPnlChip();drawRead();drawNews();
   drawAllTickers();
   /* A full render redraws from day.json, which is a cycle behind the tick.
      Put the live price back on top -- applyTick is a no-op unless the
@@ -5428,6 +5686,10 @@ function setSym(s){SYM=s;const n=DAY[s].timeline.length;
 Promise.resolve(__PAYLOAD__).then(function(a){
   DAY=a[0];BOTS=(a[1].bots||a[1]);EXT=a[2];REG=a[3]||{tickers:{}};
   LVR=a[4]||{tickers:{}};ALR=a[5]||{tickers:{}};OI=a[6]||{syms:{}};
+  /* a[7] is the headline feed, and it is allowed to be null: the local
+     desk also refreshes it on its own timer, and the viewer is handed it
+     in every delta. null leaves the News tab saying there is no feed. */
+  if(a[7]&&a[7].items)NEWS=a[7];
   /* Newest print at the top. The extractor picks the 60 biggest by premium,
      which is the right SELECTION -- but it returned them in premium order, so
      the top of the table was an 08:32 print still sitting there at noon. Sort
@@ -5452,6 +5714,15 @@ Promise.resolve(__PAYLOAD__).then(function(a){
     showPage($('#p-'+t.dataset.p));};});
   $('#allprints').onchange=function(e){ALLPRINTS=e.target.checked?1:0;drawSess();};
   buildLegend();drawBots();drawPnlChip();setSym('SPX');drawLongVr();
+  const nq=$('#nwq');
+  if(nq)nq.oninput=function(e){NWQ=e.target.value;drawNews();};
+  const nx=$('#nwxtog');
+  if(nx)nx.onclick=function(){
+    NWXON=!NWXON;
+    try{ localStorage.setItem('walldesk_news_x',NWXON?'1':'0'); }catch(e){}
+    nwxRender();};
+  nwxRender();
+  loadNews();setInterval(loadNews,60000);
   /* This page is rendered ONCE by streamlit_app.py and never rebuilt. Its
      feed fragment reruns on a timer and calls applyLive() with a ~16 KB
      delta -- the latest cycle, the tail of the bars, that cycle's
@@ -5467,12 +5738,48 @@ Promise.resolve(__PAYLOAD__).then(function(a){
      then resolves to this wrapper and recurses until the stack blows.
      Caught 2026-12-11, after the feed had been silently failing on every
      push for twenty minutes. */
+  window.__fedAt=Date.now();
   const _merge = applyLive;
   window.applyLive=function(d){
-    try{ const ok=_merge(d); fitFrame(); return ok; }
+    try{ const ok=_merge(d); window.__fedAt=Date.now(); viewerDot();
+           fitFrame(); return ok; }
     catch(e){ console.warn('applyLive failed:',e); return false; }
   };
-  liveDot('ok','\u25cf live','fed by walldesk through Google Drive');
+  /* The dot used to be painted green here, once, and never touched again,
+     so the viewer announced "live" on a Saturday with the market shut and
+     nothing being pushed. It now reports what is actually true: the page
+     knows the session it is showing and when a delta last landed, which is
+     all three states.
+
+     The clock is America/Chicago on purpose. The desk's times are CT, and
+     toISOString would roll the date over at 18:00 CT and call a live
+     session closed for the rest of the evening. */
+  window.viewerDot=viewerDot;
+  function viewerDot(){
+    const d=(typeof DAY!=='undefined'&&DAY[SYM])||{};
+    const today=new Date().toLocaleDateString('en-CA',
+      {timeZone:'America/Chicago'});
+    if(d.date&&d.date!==today){
+      /* Not the bare date: the stamp immediately to the left already
+         prints it, and the two ran together as "14:58 CT2026-12-11".
+         A hollow ring against the live dot's filled one. */
+      liveDot('wait','\u25cb closed','Showing the '+d.date+' session. The '+
+        'market is closed, so nothing is being pushed.');
+      return;
+    }
+    const age=Math.round((Date.now()-window.__fedAt)/1000);
+    if(age<=180){
+      liveDot('ok','\u25cf live','Fed by walldesk through Google Drive. '+
+        'Last delta '+age+'s ago.');
+    }else{
+      const m=Math.floor(age/60);
+      liveDot('wait','no update for '+(m<60?m+'m':Math.floor(m/60)+'h'),
+        'Fed by walldesk through Google Drive, but nothing has arrived for '+
+        m+' minutes. The desk may not be running.');
+    }
+  }
+  viewerDot();
+  setInterval(viewerDot,15000);
   fitFrame();
 }).catch(function(e){document.body.insertAdjacentHTML('afterbegin',
   '<pre style="color:#f87171;padding:20px">load failed: '+e+'</pre>');});
