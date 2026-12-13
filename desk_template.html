@@ -5,7 +5,7 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#07090e;color:#d7dce5;
- font:13px/1.45 ui-sans-serif,system-ui,'Segoe UI',sans-serif}
+ font:12px/1.5 ui-sans-serif,system-ui,'Segoe UI',sans-serif}
 .mono{font-family:ui-monospace,'Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums}
 .wrap{max-width:1560px;margin:0 auto;padding:12px 14px 40px}
 .topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:4px 2px 12px}
@@ -13,9 +13,9 @@ select,button{font:inherit;color:#d7dce5;background:#151b27;border:1px solid #23
  border-radius:7px;padding:6px 10px;cursor:pointer}
 select:hover,button:hover{border-color:#36425a}
 .tkr{font-size:15px;font-weight:650;letter-spacing:.04em;padding:7px 12px}
-.spot{font-size:29px;font-weight:650;letter-spacing:-.6px}
-.chg{font-size:13px;font-weight:600}
-.chip{font-size:10.5px;padding:3px 9px;border-radius:999px;letter-spacing:.07em;font-weight:700}
+.spot{font-size:38px;font-weight:650;letter-spacing:-.6px}
+.chg{font-size:12px;font-weight:600}
+.chip{font-size:10px;padding:3px 9px;border-radius:999px;letter-spacing:.07em;font-weight:700}
 .neg-reg{background:rgba(239,68,68,.17);color:#fca5a5;border:1px solid rgba(239,68,68,.32)}
 .pos-reg{background:rgba(34,197,94,.17);color:#86efac;border:1px solid rgba(34,197,94,.32)}
 /* The paper bots' running total, in the top bar so it is on every tab
@@ -25,20 +25,20 @@ select:hover,button:hover{border-color:#36425a}
 .pnl:hover{border-color:#36425a}
 .pnlk{font-size:9px;letter-spacing:.09em;color:#55606f;font-weight:700}
 .pnlv{font-size:15px;font-weight:650;letter-spacing:-.2px}
-.pnld{font-size:10.5px;font-weight:600}
+.pnld{font-size:10px;font-weight:600}
 .up{color:#4ade80}.dn{color:#f87171}.flat{color:#6b7482}
-.stamp{margin-left:auto;font-size:11px;color:#3a4252}
+.stamp{margin-left:auto;font-size:10px;color:#3a4252}
 .stamp b{color:#5e6878;font-weight:500}
 /* the live price's own clock, which runs ahead of the build stamp */
 .tickst{margin-left:9px;color:#2dd4bf;font-size:10px;opacity:.85}
 .tabs{display:flex;gap:4px;border-bottom:1px solid #1b2230;margin:0 2px 14px}
 .tab{padding:9px 18px;border:none;background:none;border-radius:0;color:#5e6878;
- font-weight:600;font-size:12.5px;letter-spacing:.04em;border-bottom:2px solid transparent}
+ font-weight:600;font-size:12px;letter-spacing:.04em;border-bottom:2px solid transparent}
 .tab:hover{color:#8b95a7}
 .tab.on{color:#e8edf5;border-bottom-color:#60a5fa}
 .page{display:none}.page.on{display:block}
-.grid{display:grid;gap:12px;grid-template-columns:repeat(12,1fr)}
-.card{background:#0f1420;border:1px solid #1b2230;border-radius:10px;padding:12px 13px;min-width:0}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(12,1fr)}
+.card{background:#0f1420;border:1px solid #1b2230;border-radius:12px;padding:18px 19px;min-width:0}
 .c4{grid-column:span 4}.c5{grid-column:span 5}.c7{grid-column:span 7}
 .c6{grid-column:span 6}
 .c8{grid-column:span 8}.c12{grid-column:span 12}
@@ -48,33 +48,33 @@ select:hover,button:hover{border-color:#36425a}
 .bgw{position:relative;height:52px;margin:20px 8px 2px}
 .bgln{position:absolute;left:0;right:0;top:24px;height:3px;border-radius:2px;background:#222b3a}
 .bgmk{position:absolute;top:14px;width:3px;height:23px;border-radius:2px;margin-left:-1.5px}
-.bgml{position:absolute;top:40px;font-size:10.5px;font-family:ui-monospace,SFMono-Regular,monospace;transform:translateX(-50%);white-space:nowrap}
+.bgml{position:absolute;top:40px;font-size:10px;font-family:ui-monospace,SFMono-Regular,monospace;transform:translateX(-50%);white-space:nowrap}
 .bgdot{position:absolute;top:19px;width:13px;height:13px;border-radius:50%;background:#fff;margin-left:-6.5px;box-shadow:0 0 0 3px rgba(255,255,255,.13),0 0 11px 3px rgba(255,255,255,.38)}
-.bgsp{position:absolute;top:-1px;font-size:11.5px;font-weight:700;color:#e8edf5;font-family:ui-monospace,SFMono-Regular,monospace;transform:translateX(-50%);white-space:nowrap}
+.bgsp{position:absolute;top:-1px;font-size:12px;font-weight:700;color:#e8edf5;font-family:ui-monospace,SFMono-Regular,monospace;transform:translateX(-50%);white-space:nowrap}
 .bgpill{position:absolute;top:-19px;font-size:9px;padding:2px 7px;border-radius:9px;white-space:nowrap;transform:translateX(-50%)}
 .bgrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 2px;border-top:1px solid #1b2230;font-size:12px}
 .bgnm{display:flex;align-items:center;gap:8px;color:#9aa5b5;min-width:0}
 .bgbar{width:3px;height:13px;border-radius:2px;flex:0 0 3px}
 .bgvl{font-family:ui-monospace,SFMono-Regular,monospace;font-weight:700;color:#e8edf5;white-space:nowrap}
-.bgtag{font-size:9.5px;color:#8a94a4;font-weight:400;margin-left:7px}
-.bghd{font-size:10.5px;color:#8a94a4;margin:11px 2px 0;letter-spacing:.04em}
-.xlab{font-size:9.5px;color:#5b6676;letter-spacing:.05em;text-transform:uppercase;margin-right:3px}
+.bgtag{font-size:9px;color:#8a94a4;font-weight:400;margin-left:7px}
+.bghd{font-size:10px;color:#8a94a4;margin:11px 2px 0;letter-spacing:.04em}
+.xlab{font-size:9px;color:#5b6676;letter-spacing:.05em;text-transform:uppercase;margin-right:3px}
 .xb[disabled]{opacity:.38;cursor:not-allowed}
 .tmv{font:700 30px ui-sans-serif;margin:2px 0 2px}
 .tmrow{display:flex;justify-content:space-between;gap:10px;padding:7px 0;
- border-top:1px solid #161c27;font-size:11.5px}
+ border-top:1px solid #161c27;font-size:12px}
 .tmrow b{display:block;font-size:12px}
-.tmk{color:#7b8698}.tmnum{color:#8b949e;font-size:10.5px;
+.tmk{color:#7b8698}.tmnum{color:#8b949e;font-size:10px;
  font-variant-numeric:tabular-nums}
-h2{font-size:10.5px;letter-spacing:.14em;color:#6b7687;margin:0 0 9px;font-weight:700;
+h2{font-size:10px;letter-spacing:.14em;color:#6b7687;margin:0 0 9px;font-weight:700;
  text-transform:uppercase;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .bfilter{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}
 .bfilter button{background:#0b0e15;border:1px solid #1b2230;color:#8a94a4;
-  font:inherit;font-size:10.5px;padding:5px 11px;border-radius:4px;cursor:pointer;
+  font:inherit;font-size:10px;padding:5px 11px;border-radius:4px;cursor:pointer;
   letter-spacing:.03em}
 .bfilter button:hover{color:#dbe3ef;border-color:#2a3550}
 .bfilter button.on{background:#16203a;border-color:#3b82f6;color:#dbe3ef}
-.bfilter button .ct{color:#55606f;margin-left:5px;font-size:9.5px}
+.bfilter button .ct{color:#55606f;margin-left:5px;font-size:9px}
 
 .bot{border-left:3px solid transparent;cursor:pointer;transition:border-color .2s}
 .bot.st-open{border-left-color:#3b82f6}
@@ -86,7 +86,7 @@ h2{font-size:10.5px;letter-spacing:.14em;color:#6b7687;margin:0 0 9px;font-weigh
   50%{box-shadow:0 0 0 3px rgba(74,222,128,.32)}}
 .bot.xopen{grid-column:1/-1;cursor:default}
 
-.badge{display:inline-flex;align-items:center;gap:4px;font-size:8.5px;
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:9px;
   padding:2px 6px;border-radius:3px;letter-spacing:.07em;font-weight:600;
   vertical-align:middle;margin-left:6px}
 .badge.open{background:rgba(59,130,246,.16);color:#93c5fd}
@@ -99,13 +99,13 @@ h2{font-size:10.5px;letter-spacing:.14em;color:#6b7687;margin:0 0 9px;font-weigh
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
 .nbadge{font-family:ui-monospace,Consolas,monospace;font-size:9px;color:#8a94a4;
   background:#141a26;border-radius:3px;padding:2px 5px;margin-left:6px}
-.early{font-size:8.5px;color:#f59e0b;letter-spacing:.06em;margin-left:5px}
+.early{font-size:9px;color:#f59e0b;letter-spacing:.06em;margin-left:5px}
 
 .bx{grid-column:1/-1;padding:4px 2px 2px;display:grid;
   grid-template-columns:1.15fr .85fr;gap:16px}
-.bx h4{margin:0 0 6px;font-size:9.5px;letter-spacing:.09em;color:#4b5565;
+.bx h4{margin:0 0 6px;font-size:9px;letter-spacing:.09em;color:#4b5565;
   text-transform:uppercase;font-weight:600}
-.bx .desc{font-size:11.5px;line-height:1.65;color:#aeb8c6;margin-bottom:12px}
+.bx .desc{font-size:12px;line-height:1.65;color:#aeb8c6;margin-bottom:12px}
 .bx pre{background:#080b11;border:1px solid #141a26;border-radius:4px;
   padding:9px 11px;font-size:10px;line-height:1.5;color:#9aa5b5;overflow:auto;
   max-height:260px;white-space:pre-wrap;margin:0 0 12px}
@@ -113,8 +113,8 @@ h2{font-size:10.5px;letter-spacing:.14em;color:#6b7687;margin:0 0 9px;font-weigh
 .bx .nf{color:#f59e0b;font-style:italic}
 .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
 .stat div{background:#0b0e15;border:1px solid #141a26;border-radius:4px;padding:7px 9px}
-.stat .f{font-size:8.5px;color:#4b5565;text-transform:uppercase;letter-spacing:.06em}
-.stat .v{font-size:14px;font-family:ui-monospace,Consolas,monospace;margin-top:2px}
+.stat .f{font-size:9px;color:#4b5565;text-transform:uppercase;letter-spacing:.06em}
+.stat .v{font-size:15px;font-family:ui-monospace,Consolas,monospace;margin-top:2px}
 .evrow{display:flex;gap:8px;font-size:10px;padding:3px 0;border-bottom:1px solid #121724}
 .evrow .et{color:#6b7686;font-family:ui-monospace,Consolas,monospace;flex:0 0 42px}
 .evrow .ea{flex:0 0 58px;font-weight:600}
@@ -122,7 +122,7 @@ h2{font-size:10.5px;letter-spacing:.14em;color:#6b7687;margin:0 0 9px;font-weigh
 tr.prow{cursor:pointer}
 tr.prow:hover td{background:#121724}
 tr.prow.open td{background:#16203a;border-bottom-color:#2a3550}
-tr.prow .caret{display:inline-block;width:9px;color:#55606f;font-size:8px}
+tr.prow .caret{display:inline-block;width:9px;color:#55606f;font-size:9px}
 tr.prow.open .caret{color:#60a5fa}
 td.exp{background:#0b0f18;padding:0 !important}
 .pdet{padding:12px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));
@@ -130,15 +130,15 @@ td.exp{background:#0b0f18;padding:0 !important}
 .pdet .f{font-size:9px;color:#4b5565;text-transform:uppercase;letter-spacing:.06em}
 .pdet .v{font-size:12px;color:#dbe3ef;font-family:ui-monospace,Consolas,monospace;
   margin-top:2px}
-.pdet .v small{font-family:ui-sans-serif;color:#6b7686;font-size:9.5px}
-.verdict{grid-column:1/-1;padding:8px 10px;border-radius:4px;font-size:11.5px;
+.pdet .v small{font-family:ui-sans-serif;color:#6b7686;font-size:9px}
+.verdict{grid-column:1/-1;padding:8px 10px;border-radius:4px;font-size:12px;
   line-height:1.55;border:1px solid}
 .verdict.bull{background:rgba(74,222,128,.07);border-color:rgba(74,222,128,.3);color:#b6f0c9}
 .verdict.bear{background:rgba(248,113,113,.07);border-color:rgba(248,113,113,.3);color:#f6c2c2}
 .verdict.neut{background:rgba(148,163,184,.07);border-color:rgba(148,163,184,.26);color:#c3cbd8}
-.tagx{grid-column:1/-1;font-size:10.5px;color:#8a94a4;line-height:1.6}
+.tagx{grid-column:1/-1;font-size:10px;color:#8a94a4;line-height:1.6}
 .tagx b{color:#c3cbd8;font-family:ui-monospace,Consolas,monospace;font-size:10px}
-.fwd{grid-column:1/-1;display:flex;gap:20px;font-size:11px;align-items:baseline}
+.fwd{grid-column:1/-1;display:flex;gap:20px;font-size:10px;align-items:baseline}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 7px;padding:6px 9px;
   background:#0b0e15;border:1px solid #171c26;border-radius:5px}
 .legend .lg{display:flex;align-items:center;gap:5px;font-size:10px;color:#8a94a4;
@@ -146,12 +146,12 @@ td.exp{background:#0b0f18;padding:0 !important}
 .legend .lg:hover{color:#dbe3ef}
 .legend input{accent-color:#60a5fa;width:11px;height:11px;margin:0;cursor:pointer}
 .legend .sw{width:12px;height:2px;border-radius:1px;display:inline-block}
-h2 .sub{color:#49525f;letter-spacing:.03em;font-weight:500;text-transform:none;font-size:10.5px}
+h2 .sub{color:#49525f;letter-spacing:.03em;font-weight:500;text-transform:none;font-size:10px}
 /* The gamma read, folded into one line under the chart title. One line on
    purpose: it is context for the chart, not a panel, and a wrapping
    paragraph there pushes the chart itself down the screen. The full text --
    plus the miner bias when that does not fit -- is the title attribute. */
-.gcapline{font-size:11.5px;color:#8b95a5;margin:-4px 2px 8px;
+.gcapline{font-size:12px;color:#8b95a5;margin:-4px 2px 8px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default}
 .gcapline b{color:#cdd5e0;font-weight:600}
 .gcapline .pin{color:#fcd34d}
@@ -159,19 +159,19 @@ h2 .sub{color:#49525f;letter-spacing:.03em;font-weight:500;text-transform:none;f
 .gcapline .mnr b{color:#8b95a5}
 .gcapline .nd{color:#55606f}
 
-.says{color:#9aa5b5;font-size:12.5px;line-height:1.55;margin:9px 2px 0;
+.says{color:#9aa5b5;font-size:12px;line-height:1.55;margin:9px 2px 0;
  padding-left:10px;border-left:2px solid #2a3344}
 .says b{color:#e8edf5;font-weight:600}
 .says .up{color:#4ade80}.says .dn{color:#f87171}.says .wn{color:#fcd34d}
 .det{margin-top:9px}
-.det summary{cursor:pointer;color:#4b5565;font-size:10.5px;letter-spacing:.09em;
+.det summary{cursor:pointer;color:#4b5565;font-size:10px;letter-spacing:.09em;
  text-transform:uppercase;font-weight:650;list-style:none;padding:3px 0}
 .det summary::-webkit-details-marker{display:none}
 .det summary:before{content:"\25B8  ";color:#3a4252}
 .det[open] summary:before{content:"\25BE  "}
 .det summary:hover{color:#6b7687}
-table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:6px}
-th{text-align:right;color:#55606f;font-weight:650;font-size:9.5px;letter-spacing:.07em;
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+th{text-align:right;color:#55606f;font-weight:650;font-size:9px;letter-spacing:.07em;
  padding:0 0 4px;text-transform:uppercase}
 th:first-child,td:first-child{text-align:left}
 td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
@@ -180,12 +180,12 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 #regime .rg{background:#0b0f18;border:1px solid #1b2230;border-radius:8px;
   padding:9px 10px;margin-bottom:8px}
 #regime .rgh{display:flex;justify-content:space-between;align-items:baseline;
-  font-size:10.5px;color:#6b7482;letter-spacing:.3px;text-transform:uppercase}
-#regime .rgs{font-size:21px;font-weight:600;line-height:1.25;margin-top:1px}
-#regime .rgm{font-size:11px;color:#6b7482}
+  font-size:10px;color:#6b7482;letter-spacing:.3px;text-transform:uppercase}
+#regime .rgs{font-size:26px;font-weight:600;line-height:1.25;margin-top:1px}
+#regime .rgm{font-size:10px;color:#6b7482}
 #regime .rgv{font-size:12px;color:#9aa5b5}
-#regime .rgsay{color:#9aa5b5;font-size:12.5px;line-height:1.55;margin:9px 2px 0}
-#regime .rgfoot{color:#55606f;font-size:10.5px;line-height:1.5;margin:7px 2px 0}
+#regime .rgsay{color:#9aa5b5;font-size:12px;line-height:1.55;margin:9px 2px 0}
+#regime .rgfoot{color:#55606f;font-size:10px;line-height:1.5;margin:7px 2px 0}
 /* Trend Matrix visuals: the 9-ticker verdict strip, and the legend under
    the Regime (VR) heatmap row. The legend's left margin matches the Plotly left
    margin (52px) so it starts under the plot area, not under the y label. */
@@ -197,13 +197,13 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
    trick the Regime (VR) heatmap already uses on the Trend Matrix tab. */
 /* The session picker on the replay bar. */
 #daypick{background:#0b0f18;color:#cdd5e0;border:1px solid #1b2230;
-  border-radius:6px;padding:3px 6px;font:inherit;font-size:11.5px;
+  border-radius:6px;padding:3px 6px;font:inherit;font-size:12px;
   cursor:pointer;max-width:170px}
 #daypick:hover{border-color:#2a3344}
 #daypick:disabled{opacity:.5;cursor:wait}
 /* Amber, not red: looking at an old day is a normal thing to do, and the
    bar is there to stop you reading a Tuesday as though it were live. */
-#daynote{margin:6px 2px 0;font-size:11px;line-height:1.5;display:none;
+#daynote{margin:6px 2px 0;font-size:10px;line-height:1.5;display:none;
   padding:5px 9px;border-radius:6px;border:1px solid #5a3d10;
   background:#17120a;color:#f0b35e}
 #daynote.work{border-color:#1b2230;background:#0b0f18;color:#8b95a5}
@@ -212,18 +212,18 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 #tmstrip{display:flex;flex-wrap:wrap;gap:6px;margin:0 2px 12px}
 .tmchip{background:#0b0f18;border:1px solid #1b2230;border-radius:7px;
   padding:5px 10px;display:flex;align-items:baseline;gap:8px;cursor:pointer;
-  font-size:11px;line-height:1.35}
+  font-size:10px;line-height:1.35}
 .tmchip:hover{border-color:#2a3344}
 .tmchip.on{border-color:#3b82f6;background:#101728}
 .tmchip .cs{font-weight:700;letter-spacing:.06em;color:#cdd5e0}
 .tmchip .cw{font-weight:650}
-.tmchip .cv{color:#6b7482;font-size:10.5px;font-variant-numeric:tabular-nums}
+.tmchip .cv{color:#6b7482;font-size:10px;font-variant-numeric:tabular-nums}
 .tmchip.nd{opacity:.45}
 .rglg{display:flex;flex-wrap:wrap;gap:13px;margin:3px 0 0 52px;
   color:#55606f;font-size:10px;align-items:center}
 .rglg i{display:inline-block;width:9px;height:9px;border-radius:2px;
   margin-right:5px;vertical-align:-1px;font-style:normal}
-.rgnone{color:#55606f;font-size:11px;padding:8px 0 8px 52px}
+.rgnone{color:#55606f;font-size:10px;padding:8px 0 8px 52px}
 /* ---- the engine OPINION panels (Market tab): the signal banner, the lean
    meter with its weighted reasons, the ticker chips and the gamma sentence.
    All four are read from the archive's `derived` block per cycle, so they
@@ -232,7 +232,7 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 .tchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 2px 12px}
 .lchip{background:#0b0f18;border:1px solid #1b2230;border-radius:7px;
   padding:5px 10px;display:flex;align-items:baseline;gap:8px;cursor:pointer;
-  font-size:11px;line-height:1.35}
+  font-size:10px;line-height:1.35}
 .lchip:hover{border-color:#2a3344}
 .lchip.on{border-color:#3b82f6;background:#101728}
 .lchip .cs{font-weight:700;letter-spacing:.06em;color:#cdd5e0}
@@ -252,8 +252,8 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 @media (min-width:1180px){.tchips{flex-wrap:nowrap}}
 
 
-.lnnone{color:#55606f;font-size:11.5px;margin-top:11px;line-height:1.5}
-.amb{color:#fbbf24;font-size:11px;margin:2px 0 7px;line-height:1.4}
+.lnnone{color:#55606f;font-size:12px;margin-top:11px;line-height:1.5}
+.amb{color:#fbbf24;font-size:10px;margin:2px 0 7px;line-height:1.4}
 /* Seven columns do not fit a 375px phone. The gamma pair and the
    century drop out below 560px -- the panel is OI walls by expiry,
    so those are the first things that can go -- and the wrapper is
@@ -264,9 +264,9 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
   #oidte .emt .nar{display:none}
   /* the six remaining columns still need ~30px back: the gutter
      between them is what gives it, not the numbers. */
-  #oidte .emt td,#oidte .emt th{padding-right:4px;font-size:11px}
+  #oidte .emt td,#oidte .emt th{padding-right:4px;font-size:10px}
 }
-.emt{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:4px}
+.emt{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}
 .emt th{text-align:left;font-weight:600;color:#6b7482;font-size:10px;
   letter-spacing:.04em;text-transform:uppercase;padding:0 9px 6px 0;
   border-bottom:1px solid #1d232c;white-space:nowrap}
@@ -276,22 +276,22 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 .emt .n{text-align:right}
 .emt .emh{font-weight:600}
 .emt .dim{color:#55606f;font-weight:400}
-.emnote{color:#6b7482;font-size:11px;line-height:1.65;margin-top:10px;
+.emnote{color:#6b7482;font-size:10px;line-height:1.65;margin-top:10px;
   border-top:1px solid #161b22;padding-top:9px}
 .emnote b{color:#9aa4b2;font-weight:600}
 .ptiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));
   gap:8px}
 .ptile{background:#0d1117;border:1px solid #1d232c;border-radius:7px;
   padding:9px 11px 10px}
-.ptile .k{font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;
+.ptile .k{font-size:9px;letter-spacing:.05em;text-transform:uppercase;
   color:#6b7482;margin-bottom:5px;line-height:1.3}
-.ptile .v{font-size:16px;font-weight:600;color:#dbe3ef;
+.ptile .v{font-size:15px;font-weight:600;color:#dbe3ef;
   font-variant-numeric:tabular-nums;line-height:1.2}
 .ptile .v.up{color:#4ade80}.ptile .v.dn{color:#f87171}
-.ptile .v.nd{color:#55606f;font-weight:400;font-size:14px}
+.ptile .v.nd{color:#55606f;font-weight:400;font-size:15px}
 .ptile .v .sl{font-size:12px;font-weight:500;color:#6b7482}
 .ptile .v .sl.up{color:#4ade80}.ptile .v .sl.dn{color:#f87171}
-.ptile .s{font-size:9.5px;color:#55606f;margin-top:4px;line-height:1.35}
+.ptile .s{font-size:9px;color:#55606f;margin-top:4px;line-height:1.35}
 .emt .dim{color:#55606f;font-weight:400}
 .atgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(272px,1fr));
   gap:10px}
@@ -301,11 +301,11 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 .gcard.on{border-color:#3b82f6;box-shadow:0 0 0 1px #3b82f633}
 .gcard.nd{cursor:default;opacity:.6}
 .gch{display:flex;align-items:baseline;gap:8px;margin-bottom:7px}
-.gch b{font-size:13px;letter-spacing:.04em;color:#dbe3ef}
-.gpx{font-size:16px;font-weight:600;color:#dbe3ef;
+.gch b{font-size:12px;letter-spacing:.04em;color:#dbe3ef}
+.gpx{font-size:15px;font-weight:600;color:#dbe3ef;
   font-variant-numeric:tabular-nums;margin-left:auto}
 .gpx.up{color:#4ade80}.gpx.dn{color:#f87171}
-.gchg{font-size:10.5px;color:#6b7482;font-variant-numeric:tabular-nums}
+.gchg{font-size:10px;color:#6b7482;font-variant-numeric:tabular-nums}
 .gchg.up{color:#4ade80}.gchg.dn{color:#f87171}
 .gtop{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .greg{font-size:9px;letter-spacing:.05em;font-weight:600;color:#8b95a5;
@@ -313,13 +313,13 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 .greg.pos{color:#22d3ee;border-color:#164e5a}
 .greg.neg{color:#f59e0b;border-color:#5a3d10}
 .gcrs{border-top:1px solid #161b22;padding-top:6px}
-.gcr{display:flex;gap:8px;align-items:baseline;padding:2.5px 0;font-size:10.5px}
+.gcr{display:flex;gap:8px;align-items:baseline;padding:2.5px 0;font-size:10px}
 .gk{color:#6b7482;white-space:nowrap}
 .gv{margin-left:auto;text-align:right;color:#c3cad4;
   font-variant-numeric:tabular-nums}
 .gv.nd{color:#55606f}.gv.up{color:#4ade80}.gv.dn{color:#f87171}
 .gv .up{color:#4ade80}.gv .dn{color:#f87171}.gv .nd{color:#55606f}
-.wtag{font-size:8.5px;font-weight:700;letter-spacing:.05em;border-radius:3px;
+.wtag{font-size:9px;font-weight:700;letter-spacing:.05em;border-radius:3px;
   padding:1px 4px;margin-left:3px}
 .wtag.ag{color:#4ade80;background:#0e2318}
 .wtag.dv{color:#fbbf24;background:#2a1f08}
@@ -333,12 +333,12 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
   padding:12px 14px}
 #lv .lvh{display:flex;justify-content:space-between;align-items:baseline;
   margin-bottom:10px}
-#lv .lvt{font-size:14px;font-weight:700;color:#e8edf5;letter-spacing:.05em}
+#lv .lvt{font-size:15px;font-weight:700;color:#e8edf5;letter-spacing:.05em}
 #lv .lvw{font-size:12px;font-weight:700;letter-spacing:.02em}
 #lv .lvsc{display:flex;justify-content:space-between;color:#4b5565;
-  font-size:9.5px;margin:0 46px 5px 86px}
+  font-size:9px;margin:0 46px 5px 86px}
 #lv .lvr{display:flex;align-items:center;gap:10px;margin:6px 0}
-#lv .lvk{flex:0 0 76px;color:#8b949e;font-size:11px}
+#lv .lvk{flex:0 0 76px;color:#8b949e;font-size:10px}
 #lv .lvbar{position:relative;flex:1;height:25px;border-radius:4px;
   background:linear-gradient(90deg,#4a3813 0%,#14161c 44%,#14161c 56%,
     #113122 100%)}
@@ -356,9 +356,9 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
   font-variant-numeric:tabular-nums}
 #lv .lvspl{color:#4b5565;font-size:10px;margin:11px 0 3px}
 #lv .lvsay{background:#0b0f18;border:1px solid #1b2230;border-radius:9px;
-  padding:11px 14px;margin-top:12px;color:#c3ccd8;font-size:12.5px;
+  padding:11px 14px;margin-top:12px;color:#c3ccd8;font-size:12px;
   line-height:1.6}
-#lv .lvfoot{color:#55606f;font-size:10.5px;margin-top:9px}
+#lv .lvfoot{color:#55606f;font-size:10px;margin-top:9px}
 #lv .lvnone{color:#55606f;font-size:12px;padding:5px 2px}
 #lv .lvleg{color:#4b5565;font-size:10px;margin-top:3px}
 .bull{color:#4ade80;font-weight:650}.bear{color:#f87171;font-weight:650}
@@ -367,11 +367,11 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 .scrub input[type=range]{flex:1;accent-color:#60a5fa;height:3px}
 .scrub .tlab{font-size:15px;font-weight:650;letter-spacing:.04em;min-width:62px}
 .scrub .lab{font-size:10px;letter-spacing:.1em;color:#4b5565;text-transform:uppercase;font-weight:650}
-.live{background:#1e3a5f;color:#93c5fd;border-color:#2a4a73;font-size:11px;padding:5px 11px}
-.gauges{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
-.gz{background:#0f1420;border:1px solid #1b2230;border-radius:10px;padding:10px 8px 4px;text-align:center}
-.gz .gt{font-size:9.5px;letter-spacing:.12em;color:#6b7687;font-weight:700;text-transform:uppercase}
-.gz .gs{font-size:10.5px;color:#4b5565;margin-top:-2px}
+.live{background:#1e3a5f;color:#93c5fd;border-color:#2a4a73;font-size:10px;padding:5px 11px}
+.gauges{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+.gz{background:#0f1420;border:1px solid #1b2230;border-radius:12px;padding:15px 10px 7px;text-align:center}
+.gz .gt{font-size:9px;letter-spacing:.12em;color:#6b7687;font-weight:700;text-transform:uppercase}
+.gz .gs{font-size:10px;color:#4b5565;margin-top:-2px}
 .vol{color:#f59e0b}
 .pin{color:#22d3ee}
 #livedot{margin-left:10px;font-size:10px;letter-spacing:.02em}
@@ -408,30 +408,65 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 .lgnote{font-style:normal;color:#5b6679;font-size:10px;margin-left:4px}
 .lg.absent{opacity:.55}
 .xbar{display:flex;gap:6px;padding:2px 2px 8px}
-.xb{font-size:10.5px;padding:3px 9px;border-radius:5px;background:#141a26;
+.xb{font-size:10px;padding:3px 9px;border-radius:5px;background:#141a26;
  border:1px solid #222b3c;color:#8a94a4;cursor:pointer}
 .xb.on{background:#1e293b;border-color:#3b82f6;color:#dbeafe}
-.gz .gv{font-size:20px;font-weight:700;letter-spacing:-.3px;color:#e8edf5;margin:-26px 0 8px}
-.gz .gcap{font-size:11px;color:#9aa5b5;padding:0 6px 8px;line-height:1.4}
-.bots{display:grid;grid-template-columns:repeat(auto-fill,minmax(248px,1fr));gap:11px}
-.bot{background:#0f1420;border:1px solid #1b2230;border-radius:10px;padding:11px 12px}
+.gz .gv{font-size:26px;font-weight:700;letter-spacing:-.3px;color:#e8edf5;margin:-26px 0 8px}
+.gz .gcap{font-size:10px;color:#9aa5b5;padding:0 6px 8px;line-height:1.4}
+.bots{display:grid;grid-template-columns:repeat(auto-fill,minmax(248px,1fr));gap:14px}
+.bot{background:#0f1420;border:1px solid #1b2230;border-radius:12px;padding:15px 15px}
 .bot.thin{opacity:.42}
 .bot .bh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.bot .bn{font-weight:650;font-size:13px}
-.bot .bp{font-size:16px;font-weight:700;letter-spacing:-.3px}
+.bot .bn{font-weight:650;font-size:12px}
+.bot .bp{font-size:15px;font-weight:700;letter-spacing:-.3px}
 .bot .bm{display:flex;justify-content:space-between;align-items:center;margin-top:7px;gap:10px}
-.bot .meta{font-size:10.5px;color:#55606f;line-height:1.5}
+.bot .meta{font-size:10px;color:#55606f;line-height:1.5}
 .spark{width:100%;height:42px;display:block;margin-top:6px}
 .spark path{fill:none;stroke-width:1.6}
-.livetag{background:#7f1d1d;color:#fecaca;font-size:8px;padding:1px 4px;border-radius:3px;
+.livetag{background:#7f1d1d;color:#fecaca;font-size:9px;padding:1px 4px;border-radius:3px;
  margin-left:5px;letter-spacing:.08em;font-weight:700;vertical-align:middle}
-.thintag{background:#1f2937;color:#6b7687;font-size:8px;padding:1px 4px;border-radius:3px;
+.thintag{background:#1f2937;color:#6b7687;font-size:9px;padding:1px 4px;border-radius:3px;
  margin-left:5px;letter-spacing:.06em;font-weight:700;vertical-align:middle}
 .warc{width:46px;height:26px;flex:none}
 .note{background:rgba(234,179,8,.08);border:1px solid rgba(234,179,8,.26);color:#fde68a;
- padding:7px 11px;border-radius:8px;font-size:11.5px;margin:0 2px 12px}
-.stub{color:#6b7687;font-size:12.5px;line-height:1.65;padding:6px 2px}
+ padding:7px 11px;border-radius:8px;font-size:12px;margin:0 2px 12px}
+.stub{color:#6b7687;font-size:12px;line-height:1.65;padding:6px 2px}
 .stub b{color:#fcd34d}
+/* ---- the read strip ----------------------------------------------------
+   Every sentence is a template filled from day.json. No model writes any of
+   this, which is the point: a template cannot invent a number, and it says
+   the same thing twice for the same input. */
+.rd{background:#0b1017;border:1px solid #1b2230;border-left:2px solid #2f3a4e;
+ border-radius:12px;margin:0 2px 14px;overflow:hidden}
+.rd.up{border-left-color:#22c55e}.rd.dn{border-left-color:#ef4444}
+.rdr{display:flex;align-items:center;gap:13px;padding:9px 15px;
+ border-bottom:1px solid #141a26;flex-wrap:wrap}
+.rd .rdr:last-child{border-bottom:none}
+.rdk{font-size:9px;letter-spacing:.09em;color:#4a5568;font-weight:700;
+ text-transform:uppercase;flex:none}
+.rdpill{font-size:9px;letter-spacing:.08em;font-weight:700;padding:3px 9px;
+ border-radius:999px;border:1px solid #3a3222;background:#1d1708;color:#fbbf24}
+.rdsplit{display:flex;align-items:center;gap:6px;font-size:9px;color:#55606f}
+.rdbar{width:92px;height:4px;border-radius:999px;overflow:hidden;display:flex}
+.rdbar i{display:block;height:100%}
+.rdsay{font-size:12px;color:#c3cad4}
+.rdspace{margin-left:auto}
+.rdmeta{font-size:9px;color:#4a5568;letter-spacing:.04em}
+.rdhead{font-size:15px;font-weight:650;color:#e8edf5}
+.rddot{color:#fbbf24;font-size:9px}
+.rdgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+.rdcell{padding:9px 15px;border-right:1px solid #141a26;min-width:0}
+.rdcell:last-child{border-right:none}
+.rdcl{font-size:9px;letter-spacing:.08em;color:#4a5568;font-weight:600;
+ text-transform:uppercase;display:block;margin-bottom:3px}
+.rdcv{font-size:12px;color:#aab3c0;line-height:1.5}
+.rdcell.chg .rdcl{color:#b7791f}
+.rdbtn{font-size:9px;letter-spacing:.07em;padding:3px 9px;border-radius:7px;
+ border:1px solid #232c3d;background:#111726;color:#6b7482;cursor:pointer}
+.rdbtn:hover{border-color:#36425a;color:#aab3c0}
+@media(max-width:860px){.rdgrid{grid-template-columns:1fr}
+ .rdcell{border-right:none;border-bottom:1px solid #141a26}
+ .rdcell:last-child{border-bottom:none}}
   /* No server here, so nothing can rebuild a past session. The page
      hides the picker itself when /days 404s, but hide it in the stylesheet
      too: otherwise it flashes on screen for the length of that round trip
@@ -457,6 +492,8 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
   <div class="stamp mono">mockup &middot; <b id="stamp">--</b><span
     id="tickstamp" class="tickst"></span><span id="livedot"></span></div>
 </div>
+
+<div class="rd" id="rdstrip"></div>
 
 <div class="tabs">
   <!-- Ordered by what you are doing, not by when each was built:
@@ -585,7 +622,7 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
       <div class="legend" style="margin-bottom:6px">
         <label class="lg"><input type="checkbox" id="allprints">
           <span class="sw" style="background:#4b5565"></span>Show all prints</label>
-        <span class="dim" style="font-size:9.5px">green up = bullish &middot;
+        <span class="dim" style="font-size:9px">green up = bullish &middot;
           red down = bearish &middot; grey = mid/unknown</span>
       </div>
       <div id="sess" style="height:300px"></div>
@@ -760,7 +797,7 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
       depend on a network call before you have decided the layout.</div></div>
 </div>
 
-<div class="dim" style="font-size:10.5px;margin:18px 2px 0">
+<div class="dim" style="font-size:10px;margin:18px 2px 0">
   Mockup built from <span class="mono" id="src">archive/</span>. Reads only &mdash;
   nothing in Stock_data was created, changed or moved.
 </div>
@@ -1785,7 +1822,7 @@ function drawTmat(){
   $('#tmvsub').textContent=v.to+' \u00b7 '+v.mins+' min window';
   $('#tmverdict').innerHTML=
     '<div class="tmv" style="color:'+tmCol(v.score)+'">'+tmWord(v.score)+'</div>'+
-    '<div class="dim" style="font-size:11px;margin-bottom:6px">Score '+
+    '<div class="dim" style="font-size:10px;margin-bottom:6px">Score '+
       (v.score>=0?'+':'')+v.score.toFixed(2)+' of \u00b11 \u00b7 window '+
       v.from+'\u2013'+v.to+'</div>'+
     row('Price',dirw(v.p,'Higher','Lower'),
@@ -3155,7 +3192,7 @@ function rgAt(T,t){
 function rgNone(why){
   $('#regsub').textContent='';
   $('#regime').innerHTML='<div class="dim" style="font-size:12px;padding:4px 2px">'+
-    'Regime: no data'+(why?' <span style="font-size:10.5px">('+why+')</span>':'')+
+    'Regime: no data'+(why?' <span style="font-size:10px">('+why+')</span>':'')+
     '</div>';
 }
 function rgBlock(lab,st){
@@ -4293,7 +4330,7 @@ function detailHTML(x,d){
       tags.map(t=>'<div style="margin-top:3px"><b>'+t+'</b> \u2014 '+
         (TAGDOC[t]||'no description')+'</div>').join('')+'</div>':'')+
     '<div class="fwd"><span class="f">'+SYM+' after the print</span>'+fwd+'</div>'+
-    '<div class="tagx dim" style="font-size:9.5px">Forward moves are hindsight on '+
+    '<div class="tagx dim" style="font-size:9px">Forward moves are hindsight on '+
       'a replayed session \u2014 they say what happened next, not that the print '+
       'caused it, and three readings is not evidence of anything.</div>'+
     '</div>';
@@ -4487,6 +4524,262 @@ function drawPnlChip(){
   };
 }
 
+/* ====================================================================
+   THE READ STRIP
+   ====================================================================
+   The numbers were always on the page; what was missing was sentences.
+   Every line below is a template filled from day.json at the replay
+   clock, so the strip scrubs with the slider like everything else.
+
+   Deliberately NOT written by a model. A template cannot invent a level
+   or assert a move that did not happen, it costs nothing, it works
+   offline, and it says the same thing twice for the same input. That
+   matters more here than fluency: this sits at the top of a trading
+   screen, where a confident sentence is taken as a claim.
+
+   For the same reason the third column is "where it stands", not "what
+   happens next". It names the levels that exist either side of price.
+   Joe's own testing has killed every forecast we have tried -- the
+   signal log, the pattern mine, the trend-bounce grid -- so the strip
+   describes, and leaves the call to the person reading it.
+
+   Two things the reference strip has that we cannot honestly build:
+   NYSE breadth (VOLD), which the engine does not collect, and a
+   scalp-bear count, which needs a real tape. Nine-ticker breadth stands
+   in for the first; the second is simply absent rather than faked.
+   ==================================================================== */
+let RDSAY=[];
+
+const rdPx=v=>v==null?'--':fmt(v,Math.abs(v)>=1000?0:2);
+function rdClock(m){
+  m=Math.max(0,m);
+  const h=Math.floor(m/60),x=m%60;
+  return (h<10?'0':'')+h+':'+(x<10?'0':'')+x;
+}
+/* Last row at or before the clock. Never looks past the slider. */
+function rdAtOrBefore(rows,t,key){
+  let r=null;
+  for(let i=0;i<rows.length;i++){
+    const rt=key?rows[i][key]:rows[i][0];
+    if(rt<=t)r=rows[i]; else break;
+  }
+  return r;
+}
+const rdBar=(d,t)=>rdAtOrBefore(d.bars||[],t,'t');
+/* emt.q.<series> rows are [clock, expected-move points LEFT, ratio, ATM IV].
+
+   WHICH SERIES MATTERS. The 0DTE number climbs into the bell whatever the
+   market does -- a straddle with minutes left stops decaying smoothly and
+   the implied figure lifts with it. On 2026-12-11 it read 45.9% at the open
+   and 48.5% at 14:58, which would have had the strip announce firming
+   volatility on a day the weekly series fell 25.4% to 20.2%.
+
+   So: weekly carries the mood, 0DTE carries today's range. Both are
+   labelled on screen, because they genuinely disagree and the reader has
+   to know which one is talking. */
+const rdIv=(d,t,k)=>rdAtOrBefore((((d.emt||{}).q)||{})[k||'daily']||[],t);
+const rdIvW=(d,t)=>rdIv(d,t,'weekly')||rdIv(d,t,'monthly');
+
+/* The named levels either side of price -- the chart's own, not new ones. */
+function rdLevels(d,p){
+  /* poc/vah/val are the FOURTEEN-DAY volume profile, not today's -- on
+     2026-12-11 the value area ran 7228-7423 while the session traded
+     7030-7124, so it did not contain the day at all. Unlabelled, one of
+     them could be announced as the nearest level above price as though it
+     were an intraday wall. The name carries the window. */
+  const L=[['call wall',p.cw],['put wall',p.pw],['magnet',p.mag],
+    ['gamma flip',p.flip],['14d POC',p.poc],['14d value-area high',p.vah],
+    ['14d value-area low',p.val],['VWAP',p.vw],
+    ['VWAP +1\u03c3',p.vwu1],['VWAP -1\u03c3',p.vwl1]];
+  if(d.or15){L.push(['opening-range high',d.or15.hi],
+                    ['opening-range low',d.or15.lo]);}
+  const ok=L.filter(r=>r[1]!=null&&isFinite(r[1]));
+  return {up:ok.filter(r=>r[1]>p.s).sort((a,b)=>a[1]-b[1])[0]||null,
+          dn:ok.filter(r=>r[1]<p.s).sort((a,b)=>b[1]-a[1])[0]||null};
+}
+
+/* How many of the nine tickers are up on the day. This is the honest
+   stand-in for the reference strip's NYSE VOLD: it is real breadth, from
+   data we actually hold, and it is labelled for what it is rather than
+   dressed up as exchange volume. */
+function rdBreadth(t){
+  let up=0,n=0;
+  Object.keys(DAY).forEach(function(sy){
+    const d=DAY[sy]; if(!d||d.prev_close==null)return;
+    const b=rdBar(d,t); if(!b)return;
+    n++; if(b.c>=d.prev_close)up++;
+  });
+  return {up:up,n:n};
+}
+
+function drawRead(){
+  const el=$('#rdstrip'); if(!el)return;
+  const d=DAY[SYM], tl=d&&d.timeline;
+  if(!d||!tl||!tl.length){el.innerHTML='';return;}
+  const p=tl[TI]||tl[tl.length-1], t=p.t, N=hm(t);
+  const bN=rdBar(d,t), ivN=rdIv(d,t), iv0=rdIv(d,tl[0].t);
+  const wN=rdIvW(d,t), w0=rdIvW(d,tl[0].t);
+  const say=[];
+
+  /* ---- stance, over the same 30-min window the Trend Matrix uses ---- */
+  const tm=tmAt(tl,TI);
+  const word=tmWord(tm.score).toUpperCase();
+  const dir=tm.dP>0?'UP':tm.dP<0?'DOWN':'FLAT';
+  const bull=Math.round((tm.score+1)/2*100), bear=100-bull;
+  const lv=rdLevels(d,p);
+  /* Say the window out loud. The pill is the Trend Matrix's 30 minutes,
+     the cells below are 20, and on 2026-12-11 at 14:58 that meant "UP"
+     sitting beside "dropped 9.25 in 20 minutes" -- both true, and read
+     as a contradiction until the spans are named. */
+  /* The first cycle has no window behind it: "Mixed tape over 0 min, flat"
+     and "went 7,044 to 7,044" are both technically true and both useless.
+     Say the session just opened instead. */
+  const fresh=tm.mins<2;
+  const stance=fresh
+    ?('The session has just opened'+(lv.dn?', price above '+rdPx(lv.dn[1]):'')+'.')
+    :(tmWord(tm.score)+' tape over '+tm.mins+' min, '+
+      (tm.dP>0?'leaning higher':tm.dP<0?'leaning lower':'flat')+
+      (lv.dn?' above '+rdPx(lv.dn[1]):'')+'.');
+  say.push(stance);
+
+  /* ---- POC and when it last moved ---- */
+  let pocTxt='';
+  if(p.poc!=null){
+    let since=null,pd=0;
+    for(let i=TI;i>0;i--){
+      if(tl[i-1].poc!=null&&tl[i-1].poc!==p.poc){
+        since=tl[i].t; pd=p.poc-tl[i-1].poc; break;}
+    }
+    pocTxt='14d POC '+rdPx(p.poc)+(since?' <span class="'+(pd>=0?'pos':'neg')+'">'+
+      (pd>=0?'\u25b2 +':'\u25bc \u2212')+rdPx(Math.abs(pd))+'</span> since '+since:'');
+  }
+
+  /* ---- headline: the day, and what volatility made of it ---- */
+  const chg=(bN&&d.prev_close!=null)?bN.c-d.prev_close:null;
+  /* Weekly, not 0DTE -- see rdIv. */
+  let ivMood='weekly IV is about where it opened';
+  if(wN&&w0&&w0[3]){
+    const r=wN[3]/w0[3];
+    ivMood=r>1.05?'weekly IV is firmer than it opened'
+         :r<0.95?'weekly IV has come in since the open'
+         :'weekly IV is about where it opened';
+  }
+  const head=SYM+' '+(chg==null?'flat':(chg>=0?'up ':'down ')+rdPx(Math.abs(chg)))+
+    ' on the day, and '+ivMood;
+  say.push(head);
+
+  const br=rdBreadth(t);
+
+  /* ---- the 20-minute window, floored at the open ---- */
+  const t20=rdClock(Math.max(hm(tl[0].t),N-20));
+  const b20=rdBar(d,t20), i20=rdIv(d,t20), mins20=N-hm(t20);
+
+  /* ---- volatility row ---- */
+  let vRecent='nothing to compare yet \u2014 this is the first cycle';
+  if(fresh){/* leave it */}
+  else if(ivN&&i20&&b20&&bN)
+    vRecent=SYM+' went '+rdPx(b20.c)+' to '+rdPx(bN.c)+
+      ' while 0DTE ATM IV moved '+pyFixed(i20[3],1)+'% to '+
+      pyFixed(ivN[3],1)+'%';
+  let vOpen='no volatility series for this cycle';
+  if(ivN&&iv0){
+    vOpen=(w0&&wN?'Weekly IV '+pyFixed(w0[3],1)+'% to '+pyFixed(wN[3],1)+
+      '%; 0DTE ':'0DTE IV ')+pyFixed(iv0[3],1)+'% to '+pyFixed(ivN[3],1)+
+      '%, which lifts near expiry. Of the '+rdPx(iv0[1])+
+      ' points the open implied, '+rdPx(ivN[1])+' are left';
+  }
+  let vNow='no realised-vol reading';
+  if(p.rv30!=null){
+    const ref=wN?wN[3]:(ivN?ivN[3]:null);
+    if(ref!=null)
+      vNow=(wN?'Weekly IV ':'0DTE IV ')+pyFixed(ref,1)+'% against '+
+        pyFixed(p.rv30,1)+'% realised over 30 minutes'+
+        (p.vix!=null?'; VIX '+pyFixed(p.vix,2):'');
+  }
+
+  /* ---- market row ---- */
+  let mRecent='nothing to compare yet \u2014 this is the first cycle';
+  if(fresh){/* leave it */}
+  else if(b20&&bN){
+    const dp=bN.c-b20.c;
+    mRecent=SYM+' '+(dp>0?'rose ':dp<0?'dropped ':'held within ')+
+      rdPx(Math.abs(dp))+' in '+mins20+' minutes'+
+      (p.gex!=null?', net GEX '+money(p.gex):'')+
+      (p.dex!=null?', dealer delta '+money(p.dex):'');
+  }
+  let mOpen='no bars for this cycle';
+  if(d.bars&&d.bars.length){
+    const upto=d.bars.filter(b=>b.t<=t);
+    if(upto.length){
+      const hi=upto.reduce((a,b)=>b.h>a.h?b:a);
+      const lo=upto.reduce((a,b)=>b.l<a.l?b:a);
+      const gap=(d.prev_close!=null)?upto[0].o-d.prev_close:null;
+      /* "lower highs since the top": the highest bar AFTER the day's high
+         never got back to it, measured on the bars we are allowed to see. */
+      const after=upto.filter(b=>b.t>hi.t);
+      const tail=after.length?after.reduce((a,b)=>b.h>a.h?b:a).h:null;
+      mOpen='Opened '+rdPx(upto[0].o)+
+        (gap==null?'':', '+rdPx(Math.abs(gap))+' '+
+          (gap>=0?'above':'below')+" yesterday's close")+
+        '; high '+rdPx(hi.h)+' at '+hi.t+', low '+rdPx(lo.l)+' at '+lo.t+
+        (tail!=null&&after.length>8?'; lower highs since the top':'');
+    }
+  }
+  const mNow=(lv.up||lv.dn)?
+    ((lv.up?'Nearest above: '+lv.up[0]+' '+rdPx(lv.up[1])+
+       ' ('+rdPx(lv.up[1]-p.s)+' away). ':'')+
+     (lv.dn?'Nearest below: '+lv.dn[0]+' '+rdPx(lv.dn[1])+
+       ' ('+rdPx(p.s-lv.dn[1])+' away).':''))
+    :'no levels either side at this cycle';
+
+  say.push(vRecent, vOpen, vNow, mRecent, mOpen, mNow);
+  RDSAY=say;
+
+  el.className='rd '+(tm.dP>0?'up':tm.dP<0?'dn':'');
+  const cell=(k,v,c)=>'<div class="rdcell'+(c?' '+c:'')+'"><span class="rdcl">'+
+    k+'</span><span class="rdcv">'+v+'</span></div>';
+
+  el.innerHTML=
+    '<div class="rdr">'+
+      '<span class="rdk">Market</span>'+
+      '<span class="rdpill">'+word+' \u00b7 '+dir+'</span>'+
+      '<span class="rdsplit">'+bull+
+        '<span class="rdbar"><i style="width:'+bull+'%;background:#22c55e"></i>'+
+        '<i style="width:'+bear+'%;background:#ef4444"></i></span>'+bear+'</span>'+
+      '<span class="rdsay">'+stance+'</span>'+
+      '<span class="rdspace rdmeta">'+pocTxt+'</span>'+
+      '<span class="rdmeta">'+br.up+' of '+br.n+' tickers up</span>'+
+      '<span class="rdmeta">read at '+t+' CT \u00b7 from the archive</span>'+
+      '<button class="rdbtn" id="rdspeak">\u25b6 Read aloud</button>'+
+    '</div>'+
+    '<div class="rdr"><span class="rddot">\u25cf</span>'+
+      '<span class="rdk">Today</span>'+
+      '<span class="rdhead">'+head+'</span></div>'+
+    '<div class="rdgrid">'+
+      cell(fresh?'Volatility at the open':'Volatility, last '+mins20+' min',
+           vRecent)+
+      cell('Volatility since the open',vOpen)+
+      cell('Where volatility stands',vNow,'chg')+
+    '</div>'+
+    '<div class="rdgrid">'+
+      cell(fresh?'Market at the open':'Market, last '+mins20+' min',mRecent)+
+      cell('Market since the open',mOpen)+
+      cell('Levels either side',mNow,'chg')+
+    '</div>';
+
+  const sp=$('#rdspeak');
+  if(sp)sp.onclick=function(){
+    if(!window.speechSynthesis){sp.textContent='no speech in this browser';return;}
+    if(speechSynthesis.speaking){speechSynthesis.cancel();
+      sp.textContent='\u25b6 Read aloud';return;}
+    const u=new SpeechSynthesisUtterance(RDSAY.join('. ').replace(/<[^>]*>/g,''));
+    u.rate=1.05;
+    u.onend=function(){sp.textContent='\u25b6 Read aloud';};
+    sp.textContent='\u25a0 Stop';
+    speechSynthesis.speak(u);
+  };
+}
+
 function sparkPath(eq,w,h){
   if(!eq||eq.length<2)return'';
   const mn=Math.min.apply(null,[0].concat(eq)),mx=Math.max.apply(null,[0].concat(eq));
@@ -4598,7 +4891,7 @@ function cardOpen(b,s,now){
     return '<div class="evrow"><span class="et">'+(e.t||'--')+'</span>'+
       '<span class="ea '+(taken?'pos':'dim')+'">'+(e.act||'?')+'</span>'+
       '<span class="ew">'+(e.why||'\u2014')+'</span></div>';
-  }).join('')||'<div class="dim" style="font-size:10.5px">No signal rows logged '+
+  }).join('')||'<div class="dim" style="font-size:10px">No signal rows logged '+
     'today. The scheduler shows it ran at '+((b.sched||{}).last||'?').slice(11,16)+'.</div>';
 
   const tr=(b.recent||[]).map(t=>'<tr><td>'+(t.d||'').slice(5)+'</td>'+
@@ -4659,7 +4952,7 @@ function cardOpen(b,s,now){
          '<span class="dim">\u00b7 task "'+b.task+'" \u00b7 '+b.sched.state+
          ' \u00b7 last run '+(b.sched.last||'?')+' \u00b7 '+(b.sched.why||'')+'</span>'
         :NF)+'</td></tr></table>'+
-      '<div class="dim" style="font-size:9.5px;margin-top:6px">Fields are filled '+
+      '<div class="dim" style="font-size:9px;margin-top:6px">Fields are filled '+
       'only from literal constants in the file. Anything the code does not state '+
       'is marked <i>not found in code</i> rather than guessed from behaviour.</div>'+
     '</div>'+
@@ -4696,7 +4989,7 @@ function cardOpen(b,s,now){
       '<h4>Last '+(b.recent||[]).length+' trades</h4>'+
       (tr?'<table><tr><th>Date</th><th>In</th><th>Out</th><th>Contract</th>'+
         '<th>Entry</th><th>Exit</th><th>P&amp;L</th><th>Why out</th></tr>'+tr+
-        '</table>':'<div class="dim" style="font-size:10.5px">No trades yet.</div>')+
+        '</table>':'<div class="dim" style="font-size:10px">No trades yet.</div>')+
     '</div></div></div>';
 }
 
@@ -5103,7 +5396,7 @@ function render(){
   drawEdgeSwitch();drawMain();drawVol();drawBands();drawGauges();drawHeat();drawOIHeat();drawWallRuns();drawGrid();drawVOI();drawStren();drawToday();drawFlowBias();
   drawTmat();drawRegime();drawRgRow();drawRgVr();drawTmStrip();drawBots();
   drawTChips();drawGSay();drawEM();
-  drawPTiles();drawOIDte();drawThresh();drawPnlChip();
+  drawPTiles();drawOIDte();drawThresh();drawPnlChip();drawRead();
   drawAllTickers();
   /* A full render redraws from day.json, which is a cycle behind the tick.
      Put the live price back on top -- applyTick is a no-op unless the
