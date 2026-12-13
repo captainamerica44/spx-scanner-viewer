@@ -77,7 +77,30 @@ h2{font-size:10px;letter-spacing:.14em;color:#6b7687;margin:0 0 9px;font-weight:
 .bfilter button .ct{color:#55606f;margin-left:5px;font-size:9px}
 
 .bot{border-left:3px solid transparent;cursor:pointer;transition:border-color .2s}
-.bot.st-open{border-left-color:#3b82f6}
+/* OPEN IS GREEN AND STAYS MOVING. It used to be a blue edge plus a
+   two-minute flash at entry, so a trade opened an hour ago looked like
+   any other card and you had to read the badge to find it. The point of
+   this tab is seeing what is live the moment you open it. */
+.bot.st-open{border-left-color:#4ade80;background:#0e1a14}
+.bot.st-open.live{animation:openpulse 2.2s ease-in-out infinite}
+@keyframes openpulse{
+  0%,100%{box-shadow:inset 3px 0 0 0 rgba(74,222,128,.55),
+                     0 0 0 0 rgba(74,222,128,0)}
+  50%    {box-shadow:inset 3px 0 0 0 rgba(74,222,128,1),
+                     0 0 0 4px rgba(74,222,128,.22)}}
+/* The live mark on an open card. Tabular figures so the number does not
+   jitter sideways as it ticks. */
+.omark{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;
+  margin-top:7px;padding-top:7px;border-top:1px solid #1b2b22}
+.omark .ov{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;
+  font-family:ui-monospace,Consolas,monospace;line-height:1}
+.omark .ov.up{color:#4ade80} .omark .ov.dn{color:#f87171}
+.omark .ov.fl{color:#94a3b8}
+.omark .ol{font-size:9px;color:#7c8b9c;letter-spacing:.04em}
+.omark .omon{font-size:9px;font-weight:700;padding:1px 5px;border-radius:3px}
+.omark .omon.itm{color:#4ade80;background:#0c1f14;border:1px solid #1c3d2a}
+.omark .omon.otm{color:#94a3b8;background:#141a24;border:1px solid #27303f}
+@media(prefers-reduced-motion:reduce){.bot.st-open.live{animation:none}}
 .bot.st-win{border-left-color:#4ade80}
 .bot.st-loss{border-left-color:#f87171}
 .bot.st-problem{border-left-color:#f59e0b}
@@ -510,6 +533,7 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 .nwsrc.trump{color:#fbbf24;border-color:#4a3a14;background:#241d0d}
 .nwsrc.marketwatch{color:#86efac;border-color:#1c3d2a;background:#0d1f16}
 .nwsrc.sentisense{color:#c4b5fd;border-color:#36275e;background:#171331}
+.nwsrc.alpaca{color:#fcd34d;border-color:#4a3c12;background:#1f1a09}
 .nwsrc.other{color:#94a3b8;border-color:#2a3444;background:#131922}
 /* Sentiment and impact, SentiSense only -- the reason that feed is here.
    Both are numbers as well as colours: a pill that only had a colour
@@ -4634,6 +4658,61 @@ function flashWindow(){
 
 function hm(t){const a=(t||'').split(':');return (+a[0])*60+(+a[1]);}
 
+/* What an open trade is doing RIGHT NOW, in numbers that are exact.
+
+   There is deliberately NO dollar P&L here, and that was a decision
+   made against the data rather than a thing left out. Nothing stores
+   the price of a live option: today[] holds in_px and out_px and
+   nothing between, and the premium grid holds spread credits, not
+   single-leg premiums. Pricing one with Black-Scholes off the ATM IV
+   was built and then thrown away, because validating it against the
+   bots' own fills showed the model error (6.5 cents) is the same size
+   as a typical whole trade (7 cents) -- on the one trade that could be
+   checked end to end it reported +$15 on a trade that really lost $7.
+   A P&L with the wrong SIGN is worse than no P&L on a card whose only
+   job is to tell you at a glance whether a trade is working.
+
+   So this shows what the timeline actually knows: how far the
+   underlying has moved since entry, signed so that green always means
+   the position is winning, and where spot sits against the strike.
+   Both are exact. If a live option quote ever gets recorded, the
+   dollar figure belongs here. */
+function openMark(t,now){
+  const d=DAY[SYM]||{}, tl=d.timeline||[];
+  const p=tl[TI];
+  if(!p||!t.in_ts)return '';
+  const inHM=t.in_ts.slice(11,16);
+  let entry=null;
+  for(const q of tl){ if(q.t<=inHM)entry=q; else break; }
+  if(!entry)return '';
+
+  const move=p.s-entry.s;
+  const isPut=(t.ty||'').toLowerCase()==='put';
+  /* Signed FOR THE POSITION: a put gains as spot falls, so the number a
+     put card shows is the move in its own favour, not the index's. */
+  const favour=isPut?-move:move;
+  const cls=Math.abs(favour)<0.005?'fl':(favour>0?'up':'dn');
+  const arrow=Math.abs(favour)<0.005?'':(favour>0?'\u25b2':'\u25bc');
+
+  let moneyness='';
+  if(t.strike!=null){
+    /* Every option these bots log is XSP, which is SPX/10. Compare on
+       the same scale or a 708 strike looks 6,000 points away. */
+    const k=t.strike*((/^XSP/.test(t.sym||'')&&SYM==='SPX')?10:1);
+    const itm=isPut?(p.s<k):(p.s>k);
+    const away=Math.abs(p.s-k);
+    moneyness='<span class="omon '+(itm?'itm':'otm')+'">'+
+      (itm?'ITM':'OTM')+' '+fmt(away,away<10?2:0)+'</span>';
+  }
+  return '<div class="omark">'+
+    '<span class="ov '+cls+'">'+arrow+(favour>=0?'+':'\u2212')+
+      fmt(Math.abs(favour),2)+'</span>'+
+    '<span class="ol">'+SYM+' since entry<br>'+
+      fmt(entry.s,2)+' \u2192 '+fmt(p.s,2)+'</span>'+
+    moneyness+
+    '</div>';
+}
+
 function botStatus(b,now){
   if(!b.present)return{k:'problem',t:'NO FILE',cls:'problem'};
   /* Trust the extractor's reading of the scheduler code, not a bare !==0.
@@ -5041,14 +5120,15 @@ function cardSmall(b,s){
     line='<div class="meta">'+(s.trade.strike?fmt(s.trade.strike,0)+' '+
       (s.trade.ty||'').toUpperCase()+' ':'')+'entered '+
       (s.trade.in_ts||'').slice(11,16)+(s.trade.in_px!=null?' @ '+
-      fmt(s.trade.in_px,2):'')+'</div>';
+      fmt(s.trade.in_px,2):'')+'</div>'+openMark(s.trade,s);
   else if(s.k==='traded')
     line='<div class="meta">'+s.n+' today \u00b7 <b style="color:'+
       (s.pnl>=0?'#4ade80':'#f87171')+'">'+(s.pnl>=0?'+':'')+'$'+
       Math.abs(s.pnl).toFixed(0)+'</b></div>';
 
   return '<div class="bot st-'+(s.k==='traded'?(s.win?'win':'loss'):s.k)+
-    (s.flash?' flash':'')+'" data-l="'+b.label+'">'+
+    (s.k==='open'?' live':'')+(s.flash?' flash':'')+
+    '" data-l="'+b.label+'">'+
     '<div class="bh"><div class="bn">'+b.label+
       (b.live?'<span class="livetag">LIVE</span>':'')+badge(s)+
       '<span class="nbadge">n='+b.n+'</span>'+
@@ -5620,7 +5700,7 @@ let NWOFF={};
 try{ NWOFF=JSON.parse(localStorage.getItem('walldesk_news_off')||'{}')||{}; }
 catch(e){ NWOFF={}; }
 const NWSRC={newsquawk:'NEWSQUAWK', trump:'TRUMP', marketwatch:'MARKETWATCH',
-             sentisense:'SENTISENSE'};
+             sentisense:'SENTISENSE', alpaca:'ALPACA'};
 function nwSrcName(k){ return NWSRC[k]||(k||'FEED').toUpperCase(); }
 function nwSrcOn(k){ return !NWOFF[k]; }
 try{ NWSEEN=localStorage.getItem('walldesk_news_seen')||''; }catch(e){ NWSEEN=''; }
