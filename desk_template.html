@@ -500,6 +500,18 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 .nwxh{color:#64748b;font-size:10px;letter-spacing:.06em;margin:0 0 8px}
 .nwxbox{min-height:60px}
 .nwxoff{color:#64748b;font-size:11px;line-height:1.5}
+.nwxnote{color:#fbbf24;font-size:10px;line-height:1.45;margin:0 0 7px}
+.nwxblk+.nwxblk{margin-top:18px;border-top:1px solid #1b2433;padding-top:14px}
+/* The rail is a fixed 360px, so on a narrow screen flex gave it the
+   whole width and left the headline list at ZERO -- measured 360 vs 0
+   at 375px, every row overflowing. Below 860 the rail goes under the
+   list and loses its side border. */
+@media(max-width:860px){
+  .nwwrap{flex-direction:column}
+  .nwx{flex:1 1 auto;width:100%;border-left:0;padding-left:0;
+    border-top:1px solid #1b2433;padding-top:14px;margin-top:4px}
+  .nwlist{max-height:420px}
+}
 .nwtog{background:#141c28;border:1px solid #243047;border-radius:8px;
   color:#94a3b8;padding:6px 10px;font:11px/1 inherit;cursor:pointer;
   white-space:nowrap}
@@ -832,14 +844,22 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
       <input id="nwq" class="nwq" type="search" autocomplete="off"
         placeholder="filter headlines &mdash; Fed, CPI, NFLX, OPEC">
       <span class="nwcount" id="nwcount"></span>
+      <button id="nwtvtog" class="nwtog" type="button">TradingView</button>
       <button id="nwxtog" class="nwtog" type="button">+ X timeline</button>
     </div>
     <div id="nwamb" class="amb" style="display:none"></div>
     <div class="nwwrap">
       <div class="nwmain"><div id="nwlist" class="nwlist"></div></div>
-      <div class="nwx" id="nwxcol" style="display:none">
-        <div class="nwxh">@NEWSQUAWK ON X</div>
-        <div class="nwxbox" id="nwxbox"></div>
+      <div class="nwx" id="nwrail" style="display:none">
+        <div class="nwxblk" id="nwtvblk" style="display:none">
+          <div class="nwxh">TRADINGVIEW NEWS FEED</div>
+          <div class="nwxnote" id="nwtvnote" style="display:none"></div>
+          <div class="nwxbox" id="nwtvbox"></div>
+        </div>
+        <div class="nwxblk" id="nwxblk" style="display:none">
+          <div class="nwxh">@NEWSQUAWK ON X</div>
+          <div class="nwxbox" id="nwxbox"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -5495,6 +5515,12 @@ function drawNews(){
   const list=$('#nwlist'), sub=$('#nwsub'), cnt=$('#nwcount'),
         amb=$('#nwamb');
   if(!list)return;
+  /* FIRST, ahead of every early return below. This sat at the bottom of
+     the function and so never ran in the one case that needs it: scrub
+     back to the morning, the headline list is empty, drawNews returns at
+     `if(!rows.length)`, and the live TradingView column was left sitting
+     unlabelled beside a three-day-old tape. */
+  nwtvNote();
 
   if(!NEWS){
     sub.textContent='';
@@ -5581,10 +5607,124 @@ const NWX_HANDLE='Newsquawk';
 let NWXON=false, NWXLOADED=false;
 try{ NWXON=localStorage.getItem('walldesk_news_x')==='1'; }catch(e){}
 
+/* ---------------------------------------------------------------------
+   TradingView's News Feed widget.
+
+   This is the ONLY sanctioned way to put their flow on this page, and it
+   is worth writing down why, because the obvious approach is forbidden.
+   Their terms bar "any robot, spider, scraper, crawler, data mining tool,
+   or other automated means ... including by accessing or querying
+   internal or undocumented endpoints", and separately bar non-display
+   use -- which is what polling their news-flow endpoint into our CSV
+   would have been on both counts. An embed is display, by their own
+   design, so it is allowed and nothing is logged.
+
+   What that costs, and it is not nothing:
+     - it cannot be searched by the filter box, because the content is in
+       a cross-origin iframe we are not allowed to read and could not
+       read anyway;
+     - it does not follow the replay slider. It is always live. Scrubbing
+       to 10:00 last Thursday leaves this column showing today, which is
+       a genuine way to misread a screen, so the column says so in amber
+       the moment the slider leaves the live edge;
+     - it is not in the CSV, so it cannot feed the headline-to-price
+       research. Only Newsquawk can.
+
+   The snippet is the documented embed-widget-timeline.js, which the
+   docs confirm still works ("News Feed replaces the legacy Top Stories
+   widget ... Existing embeds keep working"). TradingView gates the
+   copy-paste code behind a free account; the legacy form needs none and
+   was verified rendering real headlines before this shipped. */
+let NWTVON=true, NWTVLOADED=false;
+try{ const v=localStorage.getItem('walldesk_news_tv');
+     if(v!==null)NWTVON=(v==='1'); }catch(e){}
+
+function nwRail(){
+  const rail=$('#nwrail');
+  if(rail)rail.style.display=(NWTVON||NWXON)?'':'none';
+}
+
+function nwtvRender(){
+  const blk=$('#nwtvblk'), box=$('#nwtvbox'), tog=$('#nwtvtog');
+  if(!blk)return;
+  blk.style.display=NWTVON?'':'none';
+  if(tog){tog.classList.toggle('on',NWTVON);
+          tog.textContent=(NWTVON?'\u2212':'+')+' TradingView';}
+  nwRail();
+  if(!NWTVON||NWTVLOADED)return;
+  NWTVLOADED=true;
+  /* In a srcdoc frame, NOT injected into this document.
+
+     TradingView's loader reads its settings from the script tag's own
+     text via document.currentScript. A script element built with
+     createElement and appended is async and dynamically inserted, for
+     which currentScript is null -- so the loader finds no config and
+     renders nothing. That is exactly what happened here first time: the
+     same snippet that worked in a plain HTML file failed when injected.
+     Letting an iframe's own parser handle the tag restores
+     currentScript, and has the side benefit of keeping their script out
+     of this document entirely. */
+  const cfg=JSON.stringify({feedMode:'all_symbols',isTransparent:true,
+    displayMode:'regular',width:'100%',height:600,colorTheme:'dark',
+    locale:'en'});
+  const fr=document.createElement('iframe');
+  fr.setAttribute('title','TradingView News Feed');
+  fr.setAttribute('scrolling','no');
+  fr.style.cssText='width:100%;height:600px;border:0;display:block';
+  fr.srcdoc='<!doctype html><html><head><meta charset="utf-8">'+
+    /* Both tags are split across a concatenation, as the script tag is
+       below. A literal closing style tag here would be the second one
+       in this file, and the viewer template anchors its CSS patch on
+       there being exactly one -- which is how this was found: the
+       drift guard refused to build rather than ship a wrong page.
+       Writing it whole in this very comment broke it a second time. */
+    '<sty'+'le>html,body{margin:0;padding:0;background:transparent;'+
+    'overflow:hidden}</sty'+'le></head><body>'+
+    '<div class="tradingview-widget-container">'+
+    '<div class="tradingview-widget-container__widget"></div>'+
+    '<scr'+'ipt type="text/javascript" async '+
+    'src="https://s3.tradingview.com/external-embedding/'+
+    'embed-widget-timeline.js">'+cfg+'</scr'+'ipt>'+
+    '</div></body></html>';
+  box.innerHTML=''; box.appendChild(fr);
+  /* Same lesson the X column taught: an iframe that EXISTS is not an
+     iframe that rendered. Poll for one with real height. */
+  /* Same lesson the X column taught, one level deeper: our srcdoc frame
+     always exists, so the thing to check is TradingView's OWN frame
+     inside it. srcdoc inherits our origin, so we are allowed to look --
+     and we only measure, never read their content. */
+  let n=0;
+  const poll=setInterval(function(){
+    let inner=null;
+    try{ inner=fr.contentDocument&&
+               fr.contentDocument.querySelector('iframe'); }catch(e){}
+    if(inner&&inner.getBoundingClientRect().height>40){
+      clearInterval(poll); return; }
+    if(++n>=10){clearInterval(poll);
+      fr.remove();
+      box.innerHTML='<div class="nwxoff">TradingView did not render the '+
+        'feed. The headline list on the left is unaffected.</div>';}
+  },2000);
+}
+
+/* Amber the moment the slider leaves the live edge: this column is live
+   and the tape beside it may be days old. */
+function nwtvNote(){
+  const el=$('#nwtvnote');
+  if(!el)return;
+  const d=DAY[SYM], tl=(d&&d.timeline)||[];
+  const live=(TI>=tl.length-1) && !(typeof VIEWDATE!=='undefined'&&VIEWDATE);
+  el.style.display=live?'none':'';
+  if(!live)el.textContent='Live headlines \u2014 this column does not follow '+
+    'the replay slider, so it is showing now, not '+
+    ((d&&d.date)||'the session')+' '+((tl[TI]||{}).t||'')+'.';
+}
+
 function nwxRender(){
-  const col=$('#nwxcol'), box=$('#nwxbox'), tog=$('#nwxtog');
+  const col=$('#nwxblk'), box=$('#nwxbox'), tog=$('#nwxtog');
   if(!col)return;
   col.style.display=NWXON?'':'none';
+  nwRail();
   if(tog){tog.classList.toggle('on',NWXON);
           tog.textContent=(NWXON?'\u2212':'+')+' X timeline';}
   if(!NWXON||NWXLOADED)return;
@@ -5716,6 +5856,12 @@ Promise.resolve(__PAYLOAD__).then(function(a){
   buildLegend();drawBots();drawPnlChip();setSym('SPX');drawLongVr();
   const nq=$('#nwq');
   if(nq)nq.oninput=function(e){NWQ=e.target.value;drawNews();};
+  const nt=$('#nwtvtog');
+  if(nt)nt.onclick=function(){
+    NWTVON=!NWTVON;
+    try{ localStorage.setItem('walldesk_news_tv',NWTVON?'1':'0'); }catch(e){}
+    nwtvRender();};
+  nwtvRender();
   const nx=$('#nwxtog');
   if(nx)nx.onclick=function(){
     NWXON=!NWXON;
