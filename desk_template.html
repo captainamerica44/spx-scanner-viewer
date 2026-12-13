@@ -518,6 +518,45 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 .nwtog:hover{border-color:#3b82f6;color:#cbd5e1}
 .nwtog.on{border-color:#3b82f6;color:#7dd3fc}
 @media(max-width:560px){.nwt{flex-basis:38px}.nwlist{max-height:none}}
+
+/* ---- Recovery tab (weekly Market Recovery Watch). Reads weekly/recovery_history.json,
+   written once a week by the Saturday report. Nothing here moves with the replay slider. */
+.rcvtop{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.rcvg{width:260px;flex:0 0 260px;text-align:center}
+.rcvbig{font-size:34px;font-weight:700;letter-spacing:-.5px;margin-top:-6px}
+.rcvband{font-size:11px;font-weight:600;letter-spacing:.04em}
+.rcvsum{flex:1;min-width:260px;font-size:12px;color:#9aa5b5;line-height:1.6}
+.rcvsum b{color:#e8edf5}
+.rcvdir{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 2px}
+.rcvchip{border:1px solid #232c3d;border-radius:9px;padding:7px 12px;background:#111726;min-width:150px}
+.rcvchip .k{font-size:9px;letter-spacing:.1em;color:#6b7482;font-weight:700}
+.rcvchip .v{font-size:15px;font-weight:700}
+.rcvchip .s{font-size:10px;color:#6b7482}
+.rcvt td{vertical-align:top;padding:7px 6px;border-top:1px solid #1b2230;text-align:left;font-family:inherit;font-variant-numeric:normal}
+.rcvt .sc{font-weight:700;font-family:ui-monospace,Consolas,monospace;width:38px}
+.rcvt .nm{color:#e8edf5;font-weight:600}
+.rcvt .rl{color:#55606f;font-size:10px}
+.rcvhist td,.rcvhist th{padding:5px 8px;text-align:left!important}
+.rcvhist th{color:#6b7482;font-weight:600;font-size:10px;letter-spacing:.05em}
+
+.rcvpick{margin-left:10px;font-size:11px;padding:3px 8px}
+.rcvsteps{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
+.rcvstep{flex:1;min-width:120px;padding:9px;border-radius:8px;background:#151b27;color:#4b5566;text-align:center;font-size:12px;font-weight:600}
+.rcvstep.on{color:#07090e}
+.rcvmg{max-width:300px;margin:0 auto;text-align:center}
+.rcvparts{font-size:12px;color:#9aa5b5;line-height:1.55;margin-top:6px}
+.rcvparts .sc{display:inline-block;min-width:30px;text-align:center;border-radius:6px;padding:1px 6px;font-weight:700;background:#151b27;margin-right:6px}
+.rcvmk td,.rcvmk th{padding:6px 7px;text-align:left!important;font-family:inherit}
+.rcvmk .n{text-align:right!important;font-family:ui-monospace,Consolas,monospace}
+.rcvbar{display:inline-block;width:80px;height:7px;background:#1b2230;border-radius:4px;vertical-align:middle;margin-right:6px;overflow:hidden}
+.rcvbar i{display:block;height:7px;border-radius:4px}
+.rcvdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.rcvheads{list-style:none;padding:0;margin:0;font-size:12px}
+.rcvheads li{padding:5px 0;border-top:1px solid #1b2230}
+.rcvheads .sc{display:inline-block;width:52px;font-family:ui-monospace,Consolas,monospace;font-weight:700}
+.rcvrules{font-size:12px;color:#9aa5b5;line-height:1.6;padding-left:18px}
+@media(max-width:760px){#p-recov .c6{grid-column:span 12}.rcvg{flex-basis:100%}}
+.rcvsec{font-size:13px;letter-spacing:.1em;color:#8b95a7;font-weight:700;margin:22px 2px 10px}
   /* No server here, so nothing can rebuild a past session. The page
      hides the picker itself when /days 404s, but hide it in the stylesheet
      too: otherwise it flashes on screen for the length of that round trip
@@ -562,6 +601,7 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
   <button class="tab" data-p="grid">Premium Grid</button>
   <button class="tab" data-p="desk">Strategy Desk</button>
   <button class="tab" data-p="news">News</button>
+  <button class="tab" data-p="recov">Recovery</button>
 </div>
 
 <div class="page on" id="p-market">
@@ -862,6 +902,69 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
         </div>
       </div>
     </div>
+  </div>
+</div>
+
+<div class="page" id="p-recov">
+  <div class="grid">
+    <div class="card c12"><h2>Market Recovery Gauge <span class="sub" id="rcvsub">loading&hellip;</span>
+      <select id="rcvpick" class="rcvpick" title="Pick any saved week"></select></h2>
+      <div id="rcvamb" class="amb" style="display:none"></div>
+      <div class="rcvtop">
+        <div class="rcvg"><div id="rcvgauge"></div><div class="rcvbig" id="rcvscore">--</div>
+          <div class="rcvband" id="rcvband"></div></div>
+        <div class="rcvsum"><div id="rcvsay"></div><div class="rcvdir" id="rcvdir"></div></div>
+      </div>
+    </div>
+    <div class="card c6"><h2>Tier 1: market signals <span class="sub">70% of the score</span></h2>
+      <table class="rcvt" id="rcvt1"></table></div>
+    <div class="card c6"><h2>Tier 2: the economy <span class="sub">30% of the score</span></h2>
+      <table class="rcvt" id="rcvt2"></table></div>
+    <div class="card c12"><h2>Weekly history <span class="sub">recovery score (bars) and memory trigger meter (line), one point per Saturday report &middot; click a week to open it</span></h2>
+      <div id="rcvchart" style="height:300px"></div>
+      <table class="rcvhist" id="rcvhist"></table>
+      <div class="dim" style="font-size:10px;margin-top:8px">Direction rules: market is this week's recovery score against last week's (moves of 3 points or less count as flat);
+        memory is this week's trigger meter against last week's (0.5 points or less is flat; a change of stage overrides the meter).
+        Consensus: both up = Improving, both down = Worsening, anything else = Mixed. Analysis only, never a trade signal.</div>
+    </div>
+  </div>
+
+  <div class="rcvsec">MEMORY BOTTOM WATCH</div>
+  <div id="rcvmamb" class="amb" style="display:none"></div>
+  <div class="grid" id="rcvmem">
+    <div class="card c12"><h2>Stage <span class="sub" id="rcvmsub"></span></h2>
+      <div class="rcvsteps" id="rcvsteps"></div>
+      <div id="rcvtake" style="font-size:13px;color:#c9d1dc"></div>
+      <div class="dim" id="rcvoff" style="font-size:11px;margin-top:4px"></div></div>
+    <div class="card c6"><h2>Trigger meter <span class="sub">weaker of MU and the best confirming name, % of its 10-month line &middot; 100% = trigger</span></h2>
+      <div class="rcvmg"><div id="rcvtm"></div><div class="rcvbig" id="rcvtmv">--</div></div></div>
+    <div class="card c6"><h2>Confirmation score <span class="sub">options + news + chip breadth, -3 to +3 &middot; grades confidence, never changes the stage</span></h2>
+      <div class="rcvmg"><div id="rcvcs"></div><div class="rcvbig" id="rcvcsv">--</div></div>
+      <div class="rcvparts" id="rcvparts"></div></div>
+    <div class="card c12"><h2>Where each memory maker stands</h2>
+      <table class="rcvmk" id="rcvmk"></table></div>
+    <div class="card c12"><h2>Distance from the 10-month line <span class="sub">% above or below, monthly &middot; 0 = signal</span></h2>
+      <div id="rcvc1" style="height:280px"></div></div>
+    <div class="card c6"><h2>DRAM ETF trend <span class="sub">daily close, 20- and 50-day averages</span></h2>
+      <div id="rcvc2" style="height:260px"></div><div class="dim" id="rcvdram" style="font-size:11px"></div></div>
+    <div class="card c6"><h2>Chip breadth: XSD vs SMH <span class="sub">ratio, start = 100 &middot; rising = equal-weight chips leading</span></h2>
+      <div id="rcvc5" style="height:260px"></div><div class="dim" id="rcvbrd" style="font-size:11px"></div></div>
+    <div class="card c6"><h2>MU put/call ratio <span class="sub">weekly, full chain &middot; 1.0+ = fear</span></h2>
+      <div id="rcvc3" style="height:230px"></div>
+      <div class="dim" style="font-size:11px">A fear spike AT the price low that then fades 30%+ with no new low is the bullish pattern (MU 2022 and 2025 bottoms).</div></div>
+    <div class="card c6"><h2>MU news sentiment <span class="sub">weekly average</span></h2>
+      <div id="rcvc4" style="height:230px"></div><div class="dim" id="rcvnw" style="font-size:11px"></div></div>
+    <div class="card c12"><h2>Notable MU headlines that week</h2><ul class="rcvheads" id="rcvheads"></ul></div>
+    <div class="card c12"><h2>The rules behind this report</h2><ul class="rcvrules">
+      <li>Signal per name: a month-end close above its 10-month average, after a 40%+ drop.</li>
+      <li>Early warning: Samsung or SK Hynix signals (often months before MU, sometimes early or false, as in 2015 and 2019).</li>
+      <li>Trigger: MU plus at least one of Sandisk, Samsung, SK Hynix. Official only on a month-end close.</li>
+      <li>History (2009, 2023, 2025): the trigger came 1-4 months after the real bottom; median 12-month gain about +30%, typical further dip about 15%. Use options 6+ months out, or a put credit spread under the confirmed higher low.</li>
+      <li>Options rule (from MU's 2022 and 2025 bottoms, 2 cases only): +1 when put/call peaked at 1.0+ in the price-low week, then fell 30%+ with no new low; -1 when MU makes a new low while put/call is below its peak. News part is untested.</li>
+      <li>Chip breadth (added Dec 9 2026, untested): XSD/SMH ratio over 4 weeks. +1 when XSD beats SMH by 2%+ while XSD is rising and the ratio is above its 50-day average; -1 when XSD lags SMH by 2%+ while falling; otherwise 0.</li>
+      <li>Confirmation score (-3 to +3) only grades confidence, it never changes the stage: +1/+2 high confidence, 0 or below lower confidence (smaller size or credit spread).</li>
+      <li>Market Recovery Gauge: 9 items scored -2 to +2; market signals weighted 70%, the economy 30%; combined -100 to +100. Untested as a combined score.</li></ul>
+      <div class="dim" style="font-size:10px">Sources: Alpha Vantage (monthly closes, MU put/call, payrolls, unemployment, CPI), Massive (DRAM, SMH, XSD, SPY, HYG, IEF, USO), TickerBot (MU news), web (Fed odds, jobless claims, housing starts).</div></div>
   </div>
 </div>
 
@@ -5834,6 +5937,219 @@ function setSym(s){SYM=s;const n=DAY[s].timeline.length;
   $('#tkr').value=s;          // keep the dropdown in step when set from code
   $('#slider').max=n-1;TI=n-1;$('#slider').value=TI;render();}
 
+
+/* ================= Recovery tab =================
+   Weekly Market Recovery Watch. Reads ../weekly/recovery_history.json (one summary row per
+   Saturday report) and ../weekly/weeks/<date>.json (that week's full detail: memory tables,
+   chart data, headlines). Both are written by the Saturday report through
+   weekly/make_snapshot.py, and live outside data/ because data/ is disposable. Nothing here
+   moves with the replay slider. A missing or broken file only makes this tab say so. */
+let RCV=null,RCVSEL=null,RCVBUNDLED=false;const RCVD={};
+const RCV_BANDS=[[-100,-50,'#f87171'],[-50,-15,'#fb923c'],[-15,15,'#fbbf24'],[15,50,'#60a5fa'],[50,101,'#34d399']];
+const RCV_NC={'MU':'#60a5fa','Sandisk':'#fbbf24','Samsung':'#34d399','SK Hynix':'#c084fc'};
+function rcvCol(v){if(v==null)return '#6b7482';for(const b of RCV_BANDS)if(v>=b[0]&&v<b[1])return b[2];return '#6b7482';}
+function rcvSgn(v,d){return v==null?'--':(v>0?'+':'')+(d==null?v:Number(v).toFixed(d));}
+/* half-circle gauge drawn by hand: Plotly's indicator mangles readouts (see README) */
+function rcvArcG(v,lo,hi,zones,marks){
+  const W=260,H=150,cx=130,cy=135,r=100;
+  const pt=(x,rr)=>{const a=Math.PI*(1-(Math.max(lo,Math.min(hi,x))-lo)/(hi-lo));
+    return [cx+rr*Math.cos(a),cy-rr*Math.sin(a)];};
+  let o='<svg viewBox="0 0 '+W+' '+H+'" width="100%">';
+  zones.forEach(z=>{const a=pt(z[0],r),b=pt(z[1],r);
+    o+='<path d="M'+a[0].toFixed(1)+','+a[1].toFixed(1)+' A'+r+','+r+' 0 0 1 '+b[0].toFixed(1)+','+b[1].toFixed(1)+'" stroke="'+z[2]+'" stroke-width="16" fill="none"/>';});
+  marks.forEach(m=>{const t=pt(m[0],r+20);
+    o+='<text x="'+t[0].toFixed(1)+'" y="'+t[1].toFixed(1)+'" font-size="9" fill="#55606f" text-anchor="middle">'+m[1]+'</text>';});
+  if(v!=null){const n=pt(v,r-20);
+    o+='<line x1="'+cx+'" y1="'+cy+'" x2="'+n[0].toFixed(1)+'" y2="'+n[1].toFixed(1)+'" stroke="#e8edf5" stroke-width="3.5" stroke-linecap="round"/>';}
+  return o+'<circle cx="'+cx+'" cy="'+cy+'" r="6" fill="#e8edf5"/></svg>';
+}
+function rcvArc(v){return rcvArcG(v,-100,100,[[-100,-50,'#7f1d1d'],[-50,-15,'#7c2d12'],[-15,15,'#78350f'],[15,50,'#1e3a8a'],[50,100,'#14532d']],
+  [[-100,'-100'],[-50,'-50'],[0,'0'],[50,'+50'],[100,'+100']]);}
+/* direction of each week against the week before */
+function rcvDirs(weeks){
+  return weeks.map(function(w,i){
+    const p=i>0?weeks[i-1]:null;let mk=null,mm=null;
+    if(p&&w.market&&p.market){const dd=w.market.score-p.market.score;mk=dd>3?1:dd<-3?-1:0;}
+    if(p&&w.memory&&p.memory){
+      const ls=(w.memory.level||0)-(p.memory.level||0);
+      if(ls!==0)mm=ls>0?1:-1;
+      else{const dm=w.memory.meter-p.memory.meter;mm=dm>0.5?1:dm<-0.5?-1:0;}}
+    let cons=null;
+    if(mk!=null&&mm!=null)cons=(mk>0&&mm>0)?'Improving':(mk<0&&mm<0)?'Worsening':'Mixed';
+    return {mk:mk,mm:mm,cons:cons};});
+}
+function rcvArrow(d){return d==null?'<span class="flat">&mdash;</span>':d>0?'<span class="up">&#9650; up</span>':d<0?'<span class="dn">&#9660; down</span>':'<span class="flat">&#9644; flat</span>';}
+function rcvConsCls(c){return c==='Improving'?'up':c==='Worsening'?'dn':'flat';}
+function rcvPick(asOf){RCVSEL=asOf;const sel=$('#rcvpick');if(sel)sel.value=asOf;drawRecovery();}
+
+function drawRecovery(){
+  const sub=$('#rcvsub');if(!sub)return;
+  if(!RCV||!RCV.weeks||!RCV.weeks.length){
+    sub.textContent='no data';
+    $('#rcvsay').textContent='No weekly report found yet (weekly/recovery_history.json). It is written by the Saturday Market Recovery Watch.';
+    return;}
+  const W=RCV.weeks,dirs=rcvDirs(W);
+  if(!RCVSEL||!W.some(w=>w.as_of===RCVSEL))RCVSEL=W[W.length-1].as_of;
+  const si=W.findIndex(w=>w.as_of===RCVSEL),wk=W[si],dl=dirs[si];
+  const sel=$('#rcvpick');
+  sel.innerHTML=W.slice().reverse().map(w=>'<option value="'+w.as_of+'">week ending '+w.as_of+'</option>').join('');
+  sel.value=RCVSEL;sel.onchange=e=>rcvPick(e.target.value);
+  sub.textContent=si===W.length-1?'latest report':'older report';
+  const m=wk.market,mem=wk.memory||{};
+  if(m){
+    $('#rcvgauge').innerHTML=rcvArc(m.score);
+    $('#rcvscore').textContent=rcvSgn(m.score);$('#rcvscore').style.color=rcvCol(m.score);
+    $('#rcvband').textContent=m.band;$('#rcvband').style.color=rcvCol(m.score);
+    $('#rcvsay').innerHTML='<b>'+m.band+'</b>: market signals '+rcvSgn(m.market_tier,1)+
+      ' of 2 (70% weight), economy '+rcvSgn(m.economy_tier,1)+' of 2 (30% weight).'+
+      (m.missing&&m.missing.length?' No data that week: '+m.missing.join(', ')+' (scored 0).':'')+'<br>';
+    const row=it=>{const c=it.score==null?'#6b7482':it.score>0?'#4ade80':it.score<0?'#f87171':'#6b7482';
+      return '<tr><td class="sc" style="color:'+c+'">'+(it.score==null?'n/a':rcvSgn(it.score))+'</td><td><div class="nm">'+
+        it.name+'</div><div>'+it.value+'</div><div class="rl">'+(it.rule||'')+'</div></td></tr>';};
+    $('#rcvt1').innerHTML=m.items.filter(i=>i.tier===1).map(row).join('');
+    $('#rcvt2').innerHTML=m.items.filter(i=>i.tier===2).map(row).join('');
+  }else{
+    $('#rcvgauge').innerHTML=rcvArc(null);$('#rcvscore').textContent='--';$('#rcvscore').style.color='#6b7482';
+    $('#rcvband').textContent='not scored that week';$('#rcvband').style.color='#6b7482';
+    $('#rcvsay').innerHTML='The Market Recovery Gauge started with the week ending 2026-12-11; this week only has the Memory Bottom Watch.<br>';
+    $('#rcvt1').innerHTML='<tr><td class="dim">Not scored that week.</td></tr>';$('#rcvt2').innerHTML='<tr><td class="dim">Not scored that week.</td></tr>';
+  }
+  $('#rcvsay').innerHTML+='Memory Bottom Watch: <b>'+(mem.stage||'--')+'</b>'+(mem.month_complete?'':' (month-to-date)')+
+      ', trigger meter <b>'+(mem.meter!=null?mem.meter.toFixed(0)+'%':'--')+'</b>, confirmation '+rcvSgn(mem.confirmation)+
+      '. Last official month-end: '+(mem.official_last_month||'--')+'.';
+  $('#rcvdir').innerHTML=
+    '<div class="rcvchip"><div class="k">MARKET VS WEEK BEFORE</div><div class="v">'+rcvArrow(dl.mk)+'</div><div class="s">recovery score</div></div>'+
+    '<div class="rcvchip"><div class="k">MEMORY VS WEEK BEFORE</div><div class="v">'+rcvArrow(dl.mm)+'</div><div class="s">trigger meter / stage</div></div>'+
+    '<div class="rcvchip"><div class="k">CONSENSUS</div><div class="v '+rcvConsCls(dl.cons)+'">'+(dl.cons||'&mdash;')+'</div>'+
+    '<div class="s">'+(dl.cons?'both directions that week':'needs two weeks with both scores')+'</div></div>';
+  const amb=$('#rcvamb');
+  if(wk.notes){amb.style.display='';amb.textContent='Note: '+wk.notes;}else amb.style.display='none';
+  /* history chart: bars = recovery score (left), line = trigger meter (right); the open week is outlined */
+  const x=W.map(w=>w.as_of);
+  const tr=[{type:'bar',x:x,y:W.map(w=>w.market?w.market.score:null),name:'Recovery score',
+      marker:{color:W.map(w=>rcvCol(w.market?w.market.score:null)),
+        line:{color:W.map(w=>w.as_of===RCVSEL?'#e8edf5':'rgba(0,0,0,0)'),width:2}},
+      hovertemplate:'%{x}<br>recovery %{y:+d}<extra></extra>'},
+    {type:'scatter',mode:'lines+markers',x:x,y:W.map(w=>w.memory?w.memory.meter:null),name:'Memory trigger meter',
+      yaxis:'y2',line:{color:'#c084fc',width:2},marker:{size:W.map(w=>w.as_of===RCVSEL?11:7)},
+      hovertemplate:'%{x}<br>trigger meter %{y:.1f}%<extra></extra>'}];
+  const L=Object.assign({},LAY,{showlegend:true,legend:{orientation:'h',y:1.12,font:{size:10}},
+    margin:{l:48,r:48,t:24,b:30},bargap:0.6,
+    xaxis:Object.assign({},AX,{type:'category'}),
+    yaxis:Object.assign({},AX,{range:[-100,100],title:{text:'recovery',font:{size:10}},zeroline:true}),
+    yaxis2:Object.assign({},AX,{overlaying:'y',side:'right',range:[50,110],showgrid:false,ticksuffix:'%'}),
+    shapes:[{type:'line',xref:'paper',x0:0,x1:1,yref:'y2',y0:100,y1:100,line:{color:'#c084fc',dash:'dot',width:1}}],
+    annotations:[{xref:'paper',x:1,yref:'y2',y:100,text:'trigger 100%',showarrow:false,xanchor:'right',yanchor:'bottom',font:{size:9,color:'#c084fc'}}]});
+  Plotly.react('rcvchart',tr,L,CFG).then(function(g){
+    if(!g._rcvClick){g._rcvClick=1;g.on('plotly_click',function(ev){if(ev.points&&ev.points[0])rcvPick(ev.points[0].x);});}});
+  $('#rcvhist').innerHTML='<tr><th>Week ending</th><th>Recovery</th><th>Market</th><th>Memory stage</th><th>Meter</th><th>Memory</th><th>Consensus</th></tr>'+
+    W.map((w,i)=>{const d=dirs[i];return '<tr style="cursor:pointer'+(w.as_of===RCVSEL?';background:#151b27':'')+'" onclick="rcvPick(\''+w.as_of+'\')"><td class="mono">'+w.as_of+'</td><td class="mono" style="color:'+rcvCol(w.market?w.market.score:null)+'">'+
+      (w.market?rcvSgn(w.market.score):'&mdash;')+'</td><td>'+rcvArrow(d.mk)+'</td><td>'+(w.memory?w.memory.stage:'--')+
+      '</td><td class="mono">'+(w.memory&&w.memory.meter!=null?w.memory.meter.toFixed(1)+'%':'--')+'</td><td>'+rcvArrow(d.mm)+
+      '</td><td class="'+rcvConsCls(d.cons)+'">'+(d.cons||'&mdash;')+'</td></tr>';}).reverse().join('');
+  rcvLoadDetail(RCVSEL,wk);
+}
+
+/* ---------- Memory Bottom Watch (the email's second half), from weeks/<date>.json ---------- */
+function rcvLoadDetail(asOf,wk){
+  if(RCVD[asOf]!==undefined||RCVBUNDLED){drawRcvMemory(RCVD[asOf]||null,wk);return;}
+  fetch('../weekly/weeks/'+asOf+'.json',{cache:'no-store'})
+    .then(r=>r.ok?r.json():null).catch(()=>null)
+    .then(j=>{RCVD[asOf]=j;if(RCVSEL===asOf)drawRcvMemory(j,wk);});
+}
+function drawRcvMemory(D,wk){
+  const amb=$('#rcvmamb'),box=$('#rcvmem');
+  const mem=(D&&D.memory)||(wk&&wk.memory)||{};
+  /* stage boxes and summary work from the history row alone */
+  const cols=['#f87171','#fbbf24','#60a5fa','#34d399'];
+  $('#rcvsteps').innerHTML=['Still falling','Early warning','Possible trigger','Confirmed trigger'].map((t,i)=>
+    '<div class="rcvstep'+(i===mem.level?' on':'')+'"'+(i===mem.level?' style="background:'+cols[i]+'"':'')+'>'+t+'</div>').join('');
+  $('#rcvmsub').textContent='week ending '+(wk?wk.as_of:'');
+  $('#rcvoff').textContent=mem.month_complete?'This report used a completed month-end close, so the stage is official.':
+    'The month was not finished; prices are month-to-date, so the stage is provisional. Last official month-end'+
+    (mem.official_month?' ('+mem.official_month+')':'')+': '+(mem.official_last_month||'--')+'.';
+  $('#rcvtm').innerHTML=rcvArcG(mem.meter,50,110,[[50,80,'#7f1d1d'],[80,95,'#78350f'],[95,100,'#1e3a8a'],[100,110,'#14532d']],
+    [[50,'50%'],[75,'75%'],[100,'Trigger'],[110,'110%']]);
+  $('#rcvtmv').textContent=mem.meter!=null?mem.meter.toFixed(0)+'%':'--';
+  $('#rcvcs').innerHTML=rcvArcG(mem.confirmation,-3,3,[[-3,-0.5,'#7f1d1d'],[-0.5,0.5,'#374151'],[0.5,3,'#14532d']],[[-3,'-3'],[0,'0'],[3,'+3']]);
+  $('#rcvcsv').textContent=rcvSgn(mem.confirmation);
+  const part=(k,v,why)=>'<div><span class="sc" style="color:'+(v>0?'#4ade80':v<0?'#f87171':'#9aa5b5')+'">'+(v==null?'n/a':rcvSgn(v))+'</span><b style="color:#d7dce5">'+k+'</b> '+(why||'')+'</div>';
+  $('#rcvparts').innerHTML=part('Options',mem.options,mem.opt_why)+part('News',mem.news,mem.news_why)+
+    part('Chip breadth',mem.breadth,mem.brd_why||(mem.breadth==null?'not part of the report that week':''));
+  if(!D){
+    amb.style.display='';amb.textContent='Only the summary was saved for this week (it predates the desk tab), so the tables and charts below are empty. Weeks from 2026-12-11 on have the full detail.';
+    ['#rcvmk','#rcvheads'].forEach(s=>$(s).innerHTML='');$('#rcvtake').textContent='';$('#rcvdram').textContent='';$('#rcvbrd').textContent='';$('#rcvnw').textContent='';
+    ['rcvc1','rcvc2','rcvc3','rcvc4','rcvc5'].forEach(id=>{try{Plotly.purge(id);}catch(e){}});
+    return;}
+  amb.style.display='none';
+  const rows=mem.rows||[],mu=rows.find(r=>r.name==='MU'),bo=rows.find(r=>r.name===mem.best_other);
+  $('#rcvtake').innerHTML=mu&&bo?'Stage: <b>'+mem.stage+'</b>. MU sits at '+(mu.ratio*100).toFixed(0)+'% of its 10-month line (needs '+
+    rcvSgn(Math.round(mu.needed))+'%), and the closest confirming name, '+bo.name+', is at '+(bo.ratio*100).toFixed(0)+'% (needs '+rcvSgn(Math.round(bo.needed))+'%).':'';
+  $('#rcvmk').innerHTML='<tr><th>Name</th><th class="n">Price</th><th class="n">10-mo avg</th><th>% of line</th><th class="n">Needed</th><th class="n">From 12-mo high</th><th>Fell 40%+?</th><th>Above line?</th></tr>'+
+    rows.map(r=>!r.ok?'<tr><td>'+r.name+'</td><td colspan="7" class="dim">No data that week</td></tr>':
+      '<tr><td><span class="rcvdot" style="background:'+RCV_NC[r.name]+'"></span><b style="color:#e8edf5">'+r.name+'</b><div class="dim" style="font-size:10px">'+r.role+' &middot; '+r.label+'</div></td>'+
+      '<td class="n">'+fmt(r.price)+'</td><td class="n">'+fmt(r.sma10)+'</td>'+
+      '<td><span class="rcvbar"><i style="width:'+Math.min(100,r.ratio*100).toFixed(0)+'%;background:'+RCV_NC[r.name]+'"></i></span>'+(r.ratio*100).toFixed(0)+'%</td>'+
+      '<td class="n">'+rcvSgn(Math.round(r.needed))+'%</td><td class="n">'+rcvSgn(Math.round(r.off_high))+'%</td>'+
+      '<td>'+(r.armed?'Yes':'No')+'</td><td class="'+(r.above?'up':'dn')+'">'+(r.above?'Yes':'No')+'</td></tr>').join('');
+  /* 1) distance from the 10-month line */
+  const t1=rows.filter(r=>r.ok).map(r=>({type:'scatter',mode:'lines+markers',name:r.name,x:r.hist.map(h=>h[0]),y:r.hist.map(h=>h[1]),
+    line:{color:RCV_NC[r.name],width:2},marker:{size:4},hovertemplate:r.name+' %{x}: %{y:+.0f}%<extra></extra>'}));
+  Plotly.react('rcvc1',t1,Object.assign({},LAY,{showlegend:true,legend:{orientation:'h',y:1.12,font:{size:10}},margin:{l:48,r:12,t:24,b:30},
+    xaxis:Object.assign({},AX,{type:'category'}),yaxis:Object.assign({},AX,{ticksuffix:'%',zeroline:true,zerolinecolor:'#e8edf5',zerolinewidth:1.5})}),CFG);
+  /* 2) DRAM */
+  const dr=D.dram.rows,dx=dr.map(r=>r[0]);
+  Plotly.react('rcvc2',[
+    {type:'scatter',mode:'lines',name:'Close',x:dx,y:dr.map(r=>r[1]),line:{color:'#e8edf5',width:2},hovertemplate:'%{x}<br>close %{y:.2f}<extra></extra>'},
+    {type:'scatter',mode:'lines',name:'20-day',x:dx,y:dr.map(r=>r[3]),line:{color:'#60a5fa',dash:'dash',width:1.5},hovertemplate:'20-day %{y:.2f}<extra></extra>'},
+    {type:'scatter',mode:'lines',name:'50-day',x:dx,y:dr.map(r=>r[4]),line:{color:'#fbbf24',dash:'dash',width:1.5},hovertemplate:'50-day %{y:.2f}<extra></extra>'}],
+    Object.assign({},LAY,{showlegend:true,legend:{orientation:'h',y:1.14,font:{size:10}},margin:{l:40,r:10,t:24,b:30},hovermode:'x unified',
+      xaxis:Object.assign({},AX,{type:'date'}),yaxis:Object.assign({},AX),
+      shapes:[{type:'rect',xref:'paper',x0:0,x1:1,yref:'y',y0:D.dram.launch_band[0],y1:D.dram.launch_band[1],fillcolor:'rgba(16,185,129,0.10)',line:{width:0}},
+        {type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:D.dram.recent_low,y1:D.dram.recent_low,line:{color:'#f87171',dash:'dot',width:1}}],
+      annotations:[{xref:'paper',x:0.01,y:D.dram.recent_low,yref:'y',text:'recent low',showarrow:false,xanchor:'left',yanchor:'bottom',font:{size:9,color:'#f87171'}},
+        {xref:'paper',x:0.99,y:D.dram.launch_band[1],yref:'y',text:'launch range 26-39',showarrow:false,xanchor:'right',yanchor:'top',font:{size:9,color:'#34d399'}}]}),CFG);
+  const dl=dr[dr.length-1],sm=D.smh;
+  $('#rcvdram').textContent='Close '+dl[1].toFixed(2)+'; 20-day '+dl[3].toFixed(2)+'; 50-day '+dl[4].toFixed(2)+'; '+
+    rcvSgn(Math.round((dl[1]/D.dram.high_close-1)*100))+'% from its '+D.dram.high_close.toFixed(2)+' high close. SMH '+sm.close.toFixed(2)+
+    ' vs 50-day '+sm.sma50.toFixed(2)+' and 200-day '+sm.sma200.toFixed(2)+'; '+rcvSgn(Math.round((sm.close/sm.peak_close-1)*100))+
+    '% from its '+sm.peak_close.toFixed(2)+' high close; recent low '+sm.recent_low.toFixed(2)+'.';
+  /* 5) breadth */
+  if(D.breadth){const br=D.breadth.rows,bx=br.map(r=>r[0]);
+    Plotly.react('rcvc5',[
+      {type:'scatter',mode:'lines',name:'XSD/SMH',x:bx,y:br.map(r=>r[1]),line:{color:'#c084fc',width:2},hovertemplate:'%{x}<br>ratio %{y:.1f}<extra></extra>'},
+      {type:'scatter',mode:'lines',name:'50-day avg',x:bx,y:br.map(r=>r[2]),line:{color:'#fbbf24',dash:'dash',width:1.5},hovertemplate:'50-day %{y:.1f}<extra></extra>'}],
+      Object.assign({},LAY,{showlegend:true,legend:{orientation:'h',y:1.14,font:{size:10}},margin:{l:40,r:10,t:24,b:30},hovermode:'x unified',
+        xaxis:Object.assign({},AX,{type:'date'}),yaxis:Object.assign({},AX)}),CFG);
+    $('#rcvbrd').textContent='4 weeks: XSD '+rcvSgn(D.breadth.x_ret,1)+'%, SMH '+rcvSgn(D.breadth.s_ret,1)+'%; ratio '+
+      (D.breadth.above?'above':'below')+' its 50-day average.';}
+  else{try{Plotly.purge('rcvc5');}catch(e){}$('#rcvbrd').textContent='No XSD data that week.';}
+  /* 3) put/call */
+  const pc=D.putcall;
+  Plotly.react('rcvc3',[{type:'bar',x:pc.map(p=>p[0]),y:pc.map(p=>p[1]),text:pc.map(p=>p[1].toFixed(2)),textposition:'outside',
+    marker:{color:pc.map(p=>p[1]>=1?'#f87171':p[1]>0.6?'#64748b':'#60a5fa')},hovertemplate:'%{x}: %{y:.2f}<extra></extra>'}],
+    Object.assign({},LAY,{margin:{l:40,r:10,t:14,b:30},xaxis:Object.assign({},AX,{type:'category'}),yaxis:Object.assign({},AX,{range:[0,Math.max(1.1,Math.max.apply(null,pc.map(p=>p[1])))*1.18]}),
+      shapes:[{type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:1,y1:1,line:{color:'#f87171',dash:'dot',width:1}}],
+      annotations:[{xref:'paper',x:1,y:1,yref:'y',text:'1.0 = fear',showarrow:false,xanchor:'right',yanchor:'bottom',font:{size:9,color:'#f87171'}}]}),CFG);
+  /* 4) news */
+  const nw=D.news_weekly;
+  Plotly.react('rcvc4',[{type:'bar',x:nw.map(n=>n[0]),y:nw.map(n=>n[2]),text:nw.map(n=>rcvSgn(n[2],2)),textposition:'outside',
+    marker:{color:nw.map(n=>n[2]>0?'#34d399':'#f87171')},customdata:nw.map(n=>[n[1],n[3],n[4]]),
+    hovertemplate:'week of %{x}<br>avg %{y:+.3f}<br>%{customdata[0]} articles, %{customdata[1]} bearish, %{customdata[2]} bullish<extra></extra>'}],
+    Object.assign({},LAY,{margin:{l:40,r:10,t:14,b:30},xaxis:Object.assign({},AX,{type:'category'}),yaxis:Object.assign({},AX,{zeroline:true,range:(function(){const v=nw.map(n=>n[2]);const lo=Math.min(0,...v),hi=Math.max(0,...v),pd=(hi-lo)*0.2||0.1;return [lo-pd,hi+pd];})()})}),CFG);
+  const nl=nw[nw.length-1];$('#rcvnw').textContent='Latest week: '+nl[1]+' articles, '+nl[3]+' bearish vs '+nl[4]+' bullish.';
+  $('#rcvheads').innerHTML=(D.headlines||[]).map(h=>'<li><span class="sc '+(h[1]<0?'dn':'up')+'">'+rcvSgn(h[1],2)+'</span>'+
+    String(h[0]).replace(/</g,'&lt;')+'</li>').join('')||'<li class="dim">No headlines saved that week.</li>';
+  /* the tab may be hidden while these draw; showPage() resizes them when it opens */
+}
+function loadRecovery(){
+  /* viewer and offline bundle: the payload already carried it (a[8]) */
+  if(RCVBUNDLED){drawRecovery();return Promise.resolve();}
+  Object.keys(RCVD).forEach(k=>delete RCVD[k]);
+  return fetch('../weekly/recovery_history.json',{cache:'no-store'})
+    .then(r=>r.ok?r.json():null).then(j=>{RCV=j;drawRecovery();})
+    .catch(function(){RCV=null;drawRecovery();});
+}
 Promise.resolve(__PAYLOAD__).then(function(a){
   DAY=a[0];BOTS=(a[1].bots||a[1]);EXT=a[2];REG=a[3]||{tickers:{}};
   LVR=a[4]||{tickers:{}};ALR=a[5]||{tickers:{}};OI=a[6]||{syms:{}};
@@ -5841,6 +6157,10 @@ Promise.resolve(__PAYLOAD__).then(function(a){
      desk also refreshes it on its own timer, and the viewer is handed it
      in every delta. null leaves the News tab saying there is no feed. */
   if(a[7]&&a[7].items)NEWS=a[7];
+  /* a[8] exists only in the viewer and the offline bundle: the weekly Market
+     Recovery Watch inlined, because those pages cannot fetch ../weekly/. The
+     local desk has no a[8] and fetches the files itself in loadRecovery(). */
+  if(a[8]&&a[8].history){RCV=a[8].history;Object.assign(RCVD,a[8].weeks||{});RCVBUNDLED=true;}
   /* Newest print at the top. The extractor picks the 60 biggest by premium,
      which is the right SELECTION -- but it returned them in premium order, so
      the top of the table was an 08:32 print still sitting there at noon. Sort
@@ -5938,6 +6258,7 @@ Promise.resolve(__PAYLOAD__).then(function(a){
   viewerDot();
   setInterval(viewerDot,15000);
   fitFrame();
+  loadRecovery();setInterval(loadRecovery,600000);
 }).catch(function(e){document.body.insertAdjacentHTML('afterbegin',
   '<pre style="color:#f87171;padding:20px">load failed: '+e+'</pre>');});
 </script></body></html>
