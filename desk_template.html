@@ -2716,6 +2716,54 @@ function drawBands(){drawWallGauge();drawEMGauge();}
    cycles. Neither fact is evidence a level holds: the gamma wall is rarely
    broken because it FOLLOWS spot, and the OI wall was never reached because
    it was 2-8% away on a day that moved less than that. Untested for edge. */
+/* The heaviest gamma strike ON EACH SIDE of spot, which -- unlike the
+   engine's pair -- always brackets the price when the book has strikes
+   either side at all.
+
+   WHY THIS IS A SEPARATE THING from cw/pw rather than a correction of
+   them. The engine publishes ONE call wall and ONE put wall, and they
+   are allowed to land on the SAME strike: on 2026-12-14 that happened
+   in 35% of cycles, and at 11:04 spot was 7050.08 with both walls at
+   7050. That is not a bug -- a single strike really can dominate the
+   book on both sides, and spot sitting on it is worth knowing -- but it
+   leaves the panel with one level and no channel to show.
+
+   cw/pw keep their exact meaning, because bots and every other panel
+   read them. This adds the question the panel was actually being asked:
+   what is the nearest heavy strike above, and below.
+
+   Live uses strikes_now, every strike at full resolution. Replay falls
+   back to the heatmap, the same data kept every HSTEP-th cycle, so a
+   scrubbed reading is to the nearest few minutes rather than exact --
+   and it says which it is. Returns null rather than guessing. */
+function nearWalls(d,p){
+  if(!d||!p||p.s==null)return null;
+  const spot=p.s;
+  let rows=null;
+  const tl=d.timeline||[];
+  const live=(TI>=tl.length-1);
+  if(live&&d.strikes_now&&d.strikes_now.length)
+    rows=d.strikes_now.map(function(r){return {k:r.k,g:r.gex};});
+  else if(d.heat&&d.heat.z&&d.heat.strikes&&d.heat.times&&d.heat.times.length){
+    /* the heat column at or before this cycle -- never ahead of it */
+    let ci=0;
+    d.heat.times.forEach(function(t,i){ if(t<=p.t)ci=i; });
+    rows=d.heat.strikes.map(function(k,i){
+      const r=d.heat.z[i];
+      return {k:k,g:(r&&r[ci]!=null)?r[ci]:null};
+    }).filter(function(r){return r.g!=null;});
+  }
+  if(!rows||!rows.length)return null;
+  let up=null,dn=null;
+  rows.forEach(function(r){
+    if(r.k==null||r.g==null)return;
+    const w=Math.abs(r.g);
+    if(r.k>spot){ if(!up||w>Math.abs(up.g))up=r; }
+    else if(r.k<spot){ if(!dn||w>Math.abs(dn.g))dn=r; }
+  });
+  return (up&&dn)?{up:up,dn:dn,exact:live&&!!d.strikes_now}:null;
+}
+
 function drawWallGauge(){
   const el=$('#bgwall'),sub=$('#bgwsub'),say=$('#says-bgw');
   if(!el)return;
@@ -2754,6 +2802,25 @@ function drawWallGauge(){
         (rp?' \u00b7 held '+bgDur(rp.mins):''));
     if(ck==='cw')gstate={dc:dc,dp:dp,cv:cv,pv:pv};
   });
+
+  /* The bracketing pair, always either side of spot. Drawn last so the
+     engine's own definition stays the first thing read. */
+  const nb=nearWalls(d,p);
+  if(nb){
+    const sc2=bgScale([nb.up.k,nb.dn.k,sp],step);
+    html+='<div class="bghd">HEAVIEST EITHER SIDE \u00b7 '+
+      (nb.exact?'this cycle':'nearest heat column')+
+      ' \u00b7 always brackets spot</div>'+
+      '<div class="bgw"><div class="bgln"></div>'+
+      bgWallMarks(sc2(nb.up.k),sc2(nb.dn.k),C,P,kf(nb.up.k),kf(nb.dn.k))+
+      bgDot(sc2(sp),fmt(sp,2))+'</div>';
+    rows+=bgRow(C,'To heaviest above',
+        pyFixed(Math.abs(nb.up.k-sp),1)+' pts',
+        'gamma '+fmt(nb.up.g,0))+
+      bgRow(P,'To heaviest below',
+        pyFixed(Math.abs(sp-nb.dn.k),1)+' pts',
+        'gamma '+fmt(nb.dn.g,0));
+  }
   el.innerHTML=html+rows;
 
   const g=gstate;
@@ -4320,11 +4387,15 @@ function drawTChips(){
     const tag=reg==='POSITIVE'?'POS':reg==='NEGATIVE'?'NEG':'';
     return '<div class="lchip'+on+'" data-sym="'+sy+'">'+
       '<span class="cs">'+sy+'</span>'+
-      '<span class="cn '+(chgp>0?'up':chgp<0?'dn':'fl')+'">'+
+      '<span class="cn '+(chgp>0?'up':chgp<0?'dn':'fl')+'" '+
+      'data-k="chip:'+sy+'" data-v="'+chgp.toFixed(2)+'">'+
       (chgp>=0?'+':'')+chgp.toFixed(2)+'%</span>'+
       (tag?'<span class="cg '+tag.toLowerCase()+'">'+tag+'</span>':'')+
       '</div>';
   }).join('');
+  /* After the rewrite, not before: the elements compared against the
+     remembered values are the ones that now exist. */
+  markChanged(el);
   el.querySelectorAll('.lchip').forEach(function(c){
     c.onclick=function(){
       const sy=c.dataset.sym;
@@ -5389,11 +5460,20 @@ function applyTick(){
   const d=DAY[SYM], p=d.timeline[TI];
   /* Only patch forward. A tick older than the cycle on screen means the
      rebuild has already overtaken it, and writing it back would walk the
-     price backwards. */
+     price backwards. A different DAY is never patched at all. */
   if(k.ts&&p&&d.date&&k.ts.slice(0,10)!==d.date)return;
-  if(k.ts&&p&&k.ts.slice(11,16)<p.t)return;
 
-  if(k.s!=null){
+  /* THE PRICE IS JUDGED SEPARATELY FROM THE CYCLE, and that distinction
+     is the whole point of the fast spot. k.ts stamps the CYCLE the walls
+     and regime came from, which is up to ~70 s old by design; k.sts
+     stamps the PRICE, which the engine republishes every ~5 s. Gating
+     the price on the cycle's age -- which is what this did -- threw away
+     every fast quote whenever the rebuild had moved past that cycle,
+     and left the number on screen changing about once a minute. */
+  const cycleStale=!!(k.ts&&p&&k.ts.slice(11,16)<p.t);
+  const freshSpot=!!(k.sts&&(!p||k.sts.slice(11,16)>=p.t));
+
+  if(k.s!=null&&(!cycleStale||freshSpot)){
     $('#spot').textContent=fmt(k.s);
     const pc=(d.em||{}).prev_close;
     if(pc){
@@ -5402,6 +5482,11 @@ function applyTick(){
         (ch>=0?'+':'')+fmt(ch,2)+' ('+(ch/pc*100).toFixed(2)+'%)</span>';
     }
   }
+  /* Everything below belongs to the cycle, so it stops where the cycle
+     does: a stale cycle must not repaint walls or regime over a rebuild
+     that has already overtaken it. */
+  if(cycleStale)return;
+
   if(k.vix!=null)$('#vix').textContent='VIX '+fmt(k.vix,2);
   if(k.reg){
     $('#reg').textContent=k.reg+' GAMMA';
@@ -5424,7 +5509,23 @@ function applyTick(){
   replay($('#livedot'),'beat',950);
   /* say WHEN, so a frozen tick is visible rather than quietly old */
   const st=$('#tickstamp');
-  if(st&&k.ts)st.textContent='price '+k.ts.slice(11,16);
+  if(st&&(k.sts||k.ts)){
+    /* Name the source. A streamed price and a polled one look identical
+       on screen and are not the same thing, and the SPX figure is not a
+       quote at all -- there is no index feed on this tier, so it is the
+       engine's last real SPX plus the move SPY has made since. Hovering
+       says so, with the anchor and the drift. */
+    st.textContent='price '+(k.sts||k.ts).slice(11,19)+
+      (k.fast?' \u00b7 live':'');
+    st.title = k.der
+      ? ('SPX is DERIVED, not quoted: there is no index feed here. '+
+         'Anchored to the engine\'s last real SPX ('+fmt(k.der.anchor,2)+
+         ') plus SPY\'s move since, x'+k.der.ratio+'. Drift '+
+         (k.der.drift>=0?'+':'')+fmt(k.der.drift,2)+' pts. '+
+         'SPY x 10 would be wrong by about 10 points.')
+      : (k.fast?'Streamed quote midpoint (Alpaca IEX).'
+              :'Polled from the engine\'s spot sample.');
+  }
 
   /* the chart's last point, and the chips */
   patchLastPoint(k);
@@ -5483,6 +5584,32 @@ function replay(el,cls,ms){
   el.classList.add(cls);
   clearTimeout(el._anim);
   el._anim=setTimeout(function(){el.classList.remove(cls);},ms||1000);
+}
+
+/* Flash whatever changed inside a panel that was just re-rendered.
+
+   The panels rebuild by writing innerHTML, so the old elements are gone
+   before anything can be compared against them. Instead each value that
+   is worth watching carries data-k (a stable key) and data-v (its
+   value), and this remembers the last value per key ACROSS renders.
+
+   A key seen for the first time never flashes. That matters on the
+   first paint and whenever a panel is re-rendered for an unrelated
+   reason -- switching ticker, scrubbing the replay -- where every value
+   is "new" and flashing all of them would be a light show carrying no
+   information. */
+const LASTV={};
+function markChanged(root){
+  (root||document).querySelectorAll('[data-k]').forEach(function(el){
+    const k=el.getAttribute('data-k'), v=el.getAttribute('data-v');
+    if(k==null||v==null)return;
+    const was=LASTV[k];
+    LASTV[k]=v;
+    if(was===undefined||was===v)return;
+    const a=parseFloat(String(was).replace(/[^0-9.\-]/g,'')),
+          b=parseFloat(String(v).replace(/[^0-9.\-]/g,''));
+    replay(el,(isFinite(a)&&isFinite(b)&&b<a)?'tickdn':'tickup',900);
+  });
 }
 
 /* Flash a number by the direction it moved. Called with the value
