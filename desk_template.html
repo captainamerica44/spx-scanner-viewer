@@ -120,6 +120,55 @@ h2{font-size:10px;letter-spacing:.14em;color:#6b7687;margin:0 0 9px;font-weight:
 .badge .dot{width:5px;height:5px;border-radius:50%;background:currentColor}
 .badge.open .dot{animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+
+/* ------------------------------------------------------------------
+   LIVE MOTION. Every animation below is tied to a value that ACTUALLY
+   CHANGED on this tick. Nothing here animates on a timer for its own
+   sake: a thing that pulses whether or not the data moved teaches you
+   to ignore it, and then it cannot tell you anything when the data
+   does move. The one exception is the heartbeat on the live dot, whose
+   whole job is to say the feed is still arriving.
+   All of it is off under prefers-reduced-motion, at the end. */
+
+/* A number that just moved: colour and a short glow, fading back to
+   whatever colour it normally has. No background flash -- on the big
+   spot figure a block of colour reads as an error state. */
+@keyframes tickup{0%{color:#4ade80;text-shadow:0 0 14px rgba(74,222,128,.75)}
+  100%{text-shadow:0 0 0 rgba(74,222,128,0)}}
+@keyframes tickdn{0%{color:#f87171;text-shadow:0 0 14px rgba(248,113,113,.75)}
+  100%{text-shadow:0 0 0 rgba(248,113,113,0)}}
+.tickup{animation:tickup .85s ease-out}
+.tickdn{animation:tickdn .85s ease-out}
+
+/* The feed heartbeat: one beat per tick that lands. If this stops, the
+   price on screen is frozen even though the number still looks fine,
+   which is the failure that is otherwise invisible. */
+@keyframes beat{0%{transform:scale(1);opacity:.55}
+  35%{transform:scale(1.9);opacity:1}100%{transform:scale(1);opacity:.55}}
+.beat{animation:beat .9s ease-out}
+
+/* A GAMMA REGIME FLIP. Rare and worth interrupting for, so this one is
+   deliberately louder than the rest and runs three times. */
+@keyframes regflip{0%,100%{box-shadow:0 0 0 0 rgba(250,204,21,0);
+    transform:translateY(0)}
+  50%{box-shadow:0 0 0 5px rgba(250,204,21,.45);transform:translateY(-2px)}}
+.regflip{animation:regflip .75s ease-in-out 3}
+
+/* A fresh rebuild landing: a thin sweep across the top of the desk, so
+   a refresh is visible without anything jumping. */
+@keyframes sweep{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+#rebuildbar{position:fixed;top:0;left:0;right:0;height:2px;z-index:99;
+  pointer-events:none;overflow:hidden;opacity:0}
+#rebuildbar.on{opacity:1}
+#rebuildbar i{display:block;height:100%;width:40%;
+  background:linear-gradient(90deg,transparent,#4ade80,transparent);
+  transform:translateX(-100%)}
+#rebuildbar i.go{animation:sweep 1.1s ease-in-out}
+
+@media(prefers-reduced-motion:reduce){
+  .tickup,.tickdn,.beat,.regflip,#rebuildbar i.go{animation:none}
+  #rebuildbar{display:none}
+}
 .nbadge{font-family:ui-monospace,Consolas,monospace;font-size:9px;color:#8a94a4;
   background:#141a26;border-radius:3px;padding:2px 5px;margin-left:6px}
 .early{font-size:9px;color:#f59e0b;letter-spacing:.06em;margin-left:5px}
@@ -626,7 +675,7 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
   .support .s1{margin-top:12px;font-size:13px;line-height:1.65;color:#6b7482}
   .support .s1 b{color:#9aa4b2}
   .support .s2{margin-top:8px;font-size:12px;color:#55606f;opacity:.75}
-</style></head><body><div class="wrap">
+</style></head><body><div id="rebuildbar"><i></i></div><div class="wrap">
 
 <div class="topbar">
   <select id="tkr" class="tkr"></select>
@@ -5319,6 +5368,24 @@ async function pollTick(){
 function applyTick(){
   const k=tickFor(SYM);
   if(!k)return;
+  /* Read what is on screen BEFORE patching, so the flash reflects a real
+     change rather than firing on every pass. Parsed back off the DOM on
+     purpose: that is the number the eye is comparing against, which is
+     not always the last tick we were handed. */
+  /* num() not parseFloat(): fmt() writes thousands separators, and
+     parseFloat('7,106.17') stops dead at the comma and returns 7. That
+     made every comparison "7 vs 7108", so the price flashed GREEN on
+     every single tick regardless of direction -- an animation that
+     looks alive while carrying no information at all. Caught by
+     counting flashes against a live feed: 82 up against 2 down in 90
+     seconds is not a rising market, it is a bug. */
+  const num=function(sel){
+    const t=(($(sel)||{}).textContent||'').replace(/[^0-9.\-]/g,'');
+    const v=parseFloat(t);
+    return isFinite(v)?v:null;
+  };
+  const wasSpot=num('#spot'), wasVix=num('#vix'),
+        wasReg=(($('#reg')||{}).textContent||'').split(' ')[0];
   const d=DAY[SYM], p=d.timeline[TI];
   /* Only patch forward. A tick older than the cycle on screen means the
      rebuild has already overtaken it, and writing it back would walk the
@@ -5340,6 +5407,21 @@ function applyTick(){
     $('#reg').textContent=k.reg+' GAMMA';
     $('#reg').className='chip '+(k.reg==='NEGATIVE'?'neg-reg':'pos-reg');
   }
+
+  /* Flash what moved. Spot and the change line move together, so they
+     are driven by the SAME comparison -- flashing the change line on
+     its own arithmetic would occasionally disagree with the price
+     above it by a rounding step. VIX rising is risk rising, so it is
+     NOT inverted here: green still means the number went up. */
+  bump($('#spot'),wasSpot,k.s);
+  bump($('#chg'),wasSpot,k.s);
+  if(k.vix!=null)bump($('#vix'),wasVix,k.vix);
+  /* A regime flip is a different kind of event from a number ticking,
+     and gets the loud one. */
+  if(k.reg&&wasReg&&wasReg!=='--'&&wasReg!==k.reg)
+    replay($('#reg'),'regflip',2400);
+  /* One beat per tick that lands: proof the feed is alive. */
+  replay($('#livedot'),'beat',950);
   /* say WHEN, so a frozen tick is visible rather than quietly old */
   const st=$('#tickstamp');
   if(st&&k.ts)st.textContent='price '+k.ts.slice(11,16);
@@ -5390,6 +5472,37 @@ function patchLastPoint(k){
    latest" button lights up instead. And it leaves the open print row, chosen
    expiry and layer toggles alone, because those are his, not the data's. */
 let LIVE_SEEN=null, LIVE_FRESH=0;
+/* Restart an animation that may already be running: removing the class
+   is not enough on its own, because the browser coalesces the remove
+   and the add into no change at all. Reading offsetWidth forces the
+   reflow in between, which is what actually restarts it. */
+function replay(el,cls,ms){
+  if(!el)return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  clearTimeout(el._anim);
+  el._anim=setTimeout(function(){el.classList.remove(cls);},ms||1000);
+}
+
+/* Flash a number by the direction it moved. Called with the value
+   BEFORE and AFTER; does nothing at all when they are equal, which is
+   the common case and the reason this stays informative. */
+function bump(el,was,now){
+  if(!el||was==null||now==null||was===now)return;
+  replay(el,now>was?'tickup':'tickdn',900);
+}
+
+/* The thin green sweep across the top, once per rebuild. */
+function sweepBar(){
+  const b=document.getElementById('rebuildbar');
+  if(!b)return;
+  b.classList.add('on');
+  replay(b.querySelector('i'),'go',1200);
+  clearTimeout(b._off);
+  b._off=setTimeout(function(){b.classList.remove('on');},1200);
+}
+
 function liveDot(cls,txt,title){
   const el=$('#livedot');
   if(el){el.innerHTML='<span class="'+cls+'">'+txt+'</span>';
@@ -5667,7 +5780,13 @@ async function pollStamp(){
     const first=(LIVE_SEEN===null);
     LIVE_SEEN=j.last;
     if(!first){try{await reloadData();}catch(e){
-      liveDot('bad','\u26a0 reload failed',e.message);return;}}
+      liveDot('bad','\u26a0 reload failed',e.message);return;}
+      /* A rebuild just landed and the whole desk was re-rendered under
+         the cursor. The sweep is the only sign that anything happened;
+         without it the panels change silently and you cannot tell a
+         fresh desk from a stale one. NOT shown on the first load, which
+         is a page load rather than a refresh. */
+      sweepBar();}
   }
   const age=LIVE_FRESH?Math.round((Date.now()-LIVE_FRESH)/1000):null;
   liveDot('ok','\u25cf live',
