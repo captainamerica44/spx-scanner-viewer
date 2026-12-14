@@ -258,6 +258,35 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 #regime .rgv{font-size:12px;color:#9aa5b5}
 #regime .rgsay{color:#9aa5b5;font-size:12px;line-height:1.55;margin:9px 2px 0}
 #regime .rgfoot{color:#55606f;font-size:10px;line-height:1.5;margin:7px 2px 0}
+/* THE VERDICT STRIP: every ticker's trend at a glance, across the top.
+   It replaces the SPX-only narrative that used to sit here, which is
+   still a click away under the fold -- nothing was deleted, because
+   "Read aloud" and the volatility cells have no other home. */
+.tmstrip{display:grid;gap:6px;margin:0 0 10px;
+  grid-template-columns:repeat(auto-fit,minmax(104px,1fr))}
+.tmc{border:1px solid #1e2836;border-radius:5px;padding:7px 8px;
+  background:#0e141d;cursor:pointer;transition:border-color .15s}
+.tmc:hover{border-color:#31425a}
+.tmc.on{border-color:#3f5a7d;background:#121a26}
+.tmc .tms{font-size:10px;font-weight:700;letter-spacing:.06em;color:#8aa0bd}
+.tmc .tmv{font-size:14px;font-weight:700;letter-spacing:.03em;line-height:1.25}
+.tmc .tmd{font-size:10px;font-variant-numeric:tabular-nums}
+/* The verdict covers the last 30 minutes; this percentage covers the
+   whole day. They can legitimately disagree -- MU read BEAR at +1.25%
+   on 2026-12-14 -- and a card showing both with neither labelled looks
+   like a bug rather than two true things on two clocks. */
+.tmc .tmtag{color:#55606f;font-size:9px;margin-left:4px;letter-spacing:.03em}
+.tmc .tmr{font-size:9px;color:#6b7c92;letter-spacing:.03em}
+/* the three sign votes: price, gamma, dex */
+.tmvote{display:inline-flex;gap:3px;margin-left:5px;vertical-align:1px}
+.tmvote i{font-style:normal;font-size:9px;line-height:1}
+.tmup{color:#4ade80}.tmdn{color:#f87171}.tmfl{color:#55606f}
+.rdfold{margin:0 0 12px}
+.rdfold>summary{cursor:pointer;font-size:10px;color:#7c8b9c;
+  letter-spacing:.05em;padding:3px 2px;user-select:none}
+.rdfold>summary:hover{color:#b9c6d6}
+.rdfold[open]>summary{margin-bottom:6px}
+
 /* Trend Matrix visuals: the 9-ticker verdict strip, and the legend under
    the Regime (VR) heatmap row. The legend's left margin matches the Plotly left
    margin (52px) so it starts under the plot area, not under the y label. */
@@ -689,7 +718,9 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
     id="tickstamp" class="tickst"></span><span id="livedot"></span></div>
 </div>
 
-<div class="rd" id="rdstrip"></div>
+<div class="tmstrip" id="tmstrip"></div>
+<details class="rdfold"><summary>Today's read — the full narrative</summary>
+<div class="rd" id="rdstrip"></div></details>
 
 <div class="tabs">
   <!-- Ordered by what you are doing, not by when each was built:
@@ -5011,6 +5042,116 @@ function rdBreadth(t){
   return {up:up,n:n};
 }
 
+/* Every ticker's trend verdict at the replay clock.
+
+   It reuses tmAtTime() and tmWord() rather than scoring anything itself,
+   so this strip and the Trend Matrix tab can never disagree about a
+   ticker -- which is the whole reason the scorer was already factored
+   out for the gauge.
+
+   CHOP IS ONLY CLAIMED WHEN THE REGIME MODEL SAYS SO. "Not bull and not
+   bear" is Mixed, which is a statement about the three votes
+   disagreeing; chop is a statement about the tape, and it comes from
+   regime.json's own state. Collapsing the two would put a confident
+   word on what is really an absence of agreement.
+
+   The honesty note from tmAt() travels with it: each vote is a SIGN, so
+   a 0.05% drift and a 2% move count the same. This describes the last
+   30 minutes. It is not a forecast and is untested for edge. */
+function drawTrendStrip(){
+  const el=$('#tmstrip'); if(!el)return;
+  const now=rgNow();
+  const syms=Object.keys(DAY||{});
+  if(!syms.length||now==null){el.innerHTML='';return;}
+  el.innerHTML=syms.map(function(sy){
+    const tm=tmAtTime(sy,now);
+    const d=DAY[sy];
+    const p=tm?tm.b:null;
+    /* SINCE THE OPEN, not since yesterday's close, because the verdict
+       beside it is about today's tape.
+
+       MU on 2026-12-14 is the case that forced this. It gapped +1.70%
+       overnight, ran to 805.90 by 09:03 and then fell all morning --
+       4.36% off its high by 11:37, with all three votes down and a
+       score of -1.00. BEAR was right. But "on day" read +1.90%, almost
+       all of it the gap, so the card showed the strongest green number
+       on the board next to the most bearish verdict on the board. The
+       number was not wrong; it was answering a question about
+       YESTERDAY while the verdict answered one about this morning.
+
+       The gap is still shown when it is big enough to matter, because
+       it explains why this number disagrees with the ticker chips --
+       which keep measuring from the close, as every other panel does. */
+    const prev=d&&d.prev_close;
+    const t0=(d&&d.timeline&&d.timeline.length)?d.timeline[0]:null;
+    const open=t0?t0.s:null;
+    /* "Since open" is only true when the engine was actually running at
+       the open. It usually was -- 59 of 64 archived sessions start at
+       08:30 and 3 more at 08:31 -- but two did not: 2026-10-05 began at
+       10:02 and 2026-10-04 at 17:06. Both are replayable from the day
+       picker, so on those days this would be measuring from mid-session
+       while calling it the open. Say the real time instead. */
+    const atOpen=!!(t0&&t0.t<='08:35');
+    const chg=(open&&p&&p.s!=null)?(p.s-open)/open*100:null;
+    const gap=(prev&&open!=null)?(open-prev)/prev*100:null;
+
+    const rl=rgLook(sy);
+    const rr=rl.t?rgAt(rl.t,now):null;
+    const state=rr?rr.state:null;
+
+    let word=tm?tmWord(tm.score):'--';
+    if(word==='Mixed'&&state==='choppy')word='Chop';
+    const col=tm?tmCol(tm.score):'#55606f';
+
+    const vote=function(v){
+      return '<i class="'+(v>0?'tmup':v<0?'tmdn':'tmfl')+'">'+
+             (v>0?'\u25b2':v<0?'\u25bc':'\u2014')+'</i>';};
+    const votes=tm?('<span class="tmvote" title="price / gamma / dex '+
+      'over the last '+tm.mins+' min -- each is a SIGN only">'+
+      vote(tm.p)+vote(tm.g)+vote(tm.d)+'</span>'):'';
+
+    return '<div class="tmc'+(sy===SYM?' on':'')+'" data-sym="'+sy+'" '+
+      'title="'+(tm?('Score '+tm.score.toFixed(2)+' over '+tm.mins+
+        ' min, from '+tm.from+' to '+tm.to+'. Each of price, gamma and '+
+        'dex contributes a sign only.'):'no cycles yet')+'">'+
+      '<div class="tms">'+sy+'<span class="tmtag">'+
+        (tm?tm.mins+'m':'')+'</span></div>'+
+      '<div class="tmv" style="color:'+col+'">'+word.toUpperCase()+votes+
+      '</div>'+
+      '<div class="tmd '+(chg==null?'':chg>0?'tmup':chg<0?'tmdn':'tmfl')+'" '+
+        'data-k="tmchg:'+sy+'" data-v="'+(chg==null?'':chg.toFixed(2))+'">'+
+        (chg==null?'--':(chg>=0?'+':'')+chg.toFixed(2)+'%')+
+        '<span class="tmtag">'+(atOpen?'since open':'since '+t0.t)+
+        '</span></div>'+
+      ((gap!=null&&Math.abs(gap)>=0.3)
+        ?'<div class="tmr">gap '+(gap>=0?'+':'')+gap.toFixed(2)+'%</div>':'')+
+      '<div class="tmr">'+(state?(RGWORD[state]||state):'\u2014')+'</div>'+
+      '</div>';
+  }).join('');
+  markChanged(el);
+  el.querySelectorAll('.tmc').forEach(function(c){
+    c.onclick=function(){
+      const sy=c.dataset.sym;
+      if(!sy||!DAY[sy]||sy===SYM)return;
+      /* Same rule as the ticker chips and the All Tickers cards: this
+         card quotes a verdict AT THE REPLAY TIME, so put the slider back
+         after switching. setSym jumps to the latest cycle and renders
+         there, so TI and the slider BOTH have to be restored and then
+         re-rendered -- moving TI alone leaves the slider showing one
+         time and the page showing another. */
+      const keep=TI;
+      setSym(sy);
+      if(keep<DAY[sy].timeline.length&&keep!==TI){
+        TI=keep;$('#slider').value=TI;render();
+      }
+      /* Unlike those cards this does NOT jump to the Market tab. They sit
+         inside a tab, so clicking one means "open this". This strip is
+         above the tabs and always visible, so yanking the page away from
+         whatever was being read would be the surprising thing. */
+    };
+  });
+}
+
 function drawRead(){
   const el=$('#rdstrip'); if(!el)return;
   const d=DAY[SYM], tl=d&&d.timeline;
@@ -6320,7 +6461,8 @@ function render(){
   drawEdgeSwitch();drawMain();drawVol();drawBands();drawGauges();drawHeat();drawOIHeat();drawWallRuns();drawGrid();drawVOI();drawStren();drawToday();drawFlowBias();
   drawTmat();drawRegime();drawRgRow();drawRgVr();drawTmStrip();drawBots();
   drawTChips();drawGSay();drawEM();
-  drawPTiles();drawOIDte();drawThresh();drawPnlChip();drawRead();drawNews();
+  drawPTiles();drawOIDte();drawThresh();drawPnlChip();
+  drawTrendStrip();drawRead();drawNews();
   drawAllTickers();
   /* A full render redraws from day.json, which is a cycle behind the tick.
      Put the live price back on top -- applyTick is a no-op unless the
