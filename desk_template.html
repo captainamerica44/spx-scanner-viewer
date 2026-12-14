@@ -600,6 +600,12 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 .nwx{flex:0 0 360px;border-left:1px solid #1b2433;padding-left:16px}
 .nwxh{color:#64748b;font-size:10px;letter-spacing:.06em;margin:0 0 8px}
 .nwxbox{min-height:60px}
+/* How long each feed has been quiet, on its own source button. Dim by
+   default because most of the time it is unremarkable; amber only when
+   it is the thing worth looking at. */
+.nwq{margin-left:5px;font-size:9px;color:#6b7c92;font-variant-numeric:tabular-nums}
+.nwq.loud{color:#fbbf24}
+
 /* The source badge. Three feeds share one list, so every row has to say
    whose it is -- a Truth post and a Newsquawk headline read identically
    without it. Colour carries the same information as the text for quick
@@ -5713,6 +5719,7 @@ function patchLastPoint(k){
    yanking him to the latest cycle would be worse than useless. The "Jump to
    latest" button lights up instead. And it leaves the open print row, chosen
    expiry and layer toggles alone, because those are his, not the data's. */
+let LIVE_RETRY=0;
 let LIVE_SEEN=null, LIVE_FRESH=0;
 /* Restart an animation that may already be running: removing the class
    is not enough on its own, because the browser coalesces the remove
@@ -6046,20 +6053,55 @@ async function pollStamp(){
   if(j.error){liveDot('bad','\u26a0 rebuild failed',j.error);return;}
   if(j.last&&j.last!==LIVE_SEEN){
     const first=(LIVE_SEEN===null);
-    LIVE_SEEN=j.last;
+    /* LIVE_SEEN IS "THE STAMP OUR DATA ACTUALLY IS", NOT "THE STAMP WE
+       HAVE HEARD ABOUT", and the difference is a desk that freezes.
+
+       It used to be assigned here, one line above the reload. When a
+       reload then failed -- and on 2026-12-14 they did fail, because a
+       1s poll with no keep-alive had buried the server in 210 TIME_WAIT
+       sockets and the browser started refusing requests -- the marker
+       had already moved to the new stamp. Every later poll compared
+       equal, decided there was nothing to do, and the desk sat on
+       12:40 for good. A single dropped request was permanent. Joe had
+       to hit "Jump to latest" by hand to get the morning back.
+
+       Assigned AFTER the reload resolves, the next poll still sees a
+       difference and simply tries again. The retry is the absence of
+       this line, not a mechanism added on top of it. */
     if(!first){try{await reloadData();}catch(e){
-      liveDot('bad','\u26a0 reload failed',e.message);return;}
+      liveDot('bad','\u26a0 reload failed, retrying',e.message);return;}
       /* A rebuild just landed and the whole desk was re-rendered under
          the cursor. The sweep is the only sign that anything happened;
          without it the panels change silently and you cannot tell a
          fresh desk from a stale one. NOT shown on the first load, which
          is a page load rather than a refresh. */
       sweepBar();}
+    LIVE_SEEN=j.last;          // only now is this the stamp we are showing
+  }
+  /* THE BACKSTOP. Everything above assumes /stamp keeps changing and the
+     comparison above keeps firing. If some path we have not thought of
+     leaves the data behind the server anyway, this notices and forces a
+     reload rather than waiting to be rescued by hand.
+
+     It is deliberately dumb: it does not care WHY the desk fell behind,
+     only that it did. Rate-limited so a genuinely broken server is
+     retried every 30s instead of flooded, and silent about success --
+     a recovery nobody had to notice is the point. */
+  if(j.last&&j.last!==LIVE_SEEN&&
+     (!LIVE_RETRY||Date.now()-LIVE_RETRY>30000)){
+    LIVE_RETRY=Date.now();
+    try{ await reloadData(); LIVE_SEEN=j.last; sweepBar(); }
+    catch(e){ liveDot('bad','\u26a0 behind, retrying',e.message); return; }
   }
   const age=LIVE_FRESH?Math.round((Date.now()-LIVE_FRESH)/1000):null;
-  liveDot('ok','\u25cf live',
+  /* Say how stale it is, not just that it is alive. A dot that reads
+     "live" beside half-hour-old numbers is worse than no dot. */
+  const stale=(age!=null&&age>Math.max(180,(j.every||70)*3));
+  liveDot(stale?'wait':'ok',
+    stale?('\u25cf '+Math.floor(age/60)+'m behind'):'\u25cf live',
     'Rebuilding every '+j.every+'s. Data covers '+(j.last||'--')+
-    (j.built?'; last rebuild finished '+j.built:'')+'.');
+    (j.built?'; last rebuild finished '+j.built:'')+
+    (age!=null?'. Last refreshed '+age+'s ago.':''));
 }
 
 /* ---------------------------------------------------------------------
@@ -6396,6 +6438,51 @@ function nwtvRender(){
    needs no change here. Counts are AT THE CURRENT CUT, which is the
    number that matters: a toggle reading 0 tells you that feed published
    nothing you can see from where the slider is standing. */
+/* HOW LONG SINCE THIS FEED LAST PUBLISHED -- which is not the same
+   question as whether we fetched it.
+
+   On 2026-12-14 SentiSense went silent at 05:59 and stayed silent
+   through the whole morning session, while its API kept answering 200
+   with 30 stories and our fetcher kept its 30-minute beat perfectly.
+   Every health signal we had was green: last_ok 11:32, budget 24 of
+   800, no error. Friday had published 15 stories during the session;
+   that Monday published none, and nothing on the desk said so. Joe
+   spotted it by reading a timestamp.
+
+   So this measures THEIR clock, not ours: the newest story we hold from
+   each feed, against the same replay cut the headline list uses, so a
+   scrubbed-back desk reports the silence as it stood then rather than
+   as it stands now.
+
+   AMBER AT 60 MINUTES IS A DISPLAY CONVENTION, NOT A TESTED ONE. Feeds
+   have wildly different natural rhythms -- Newsquawk runs near
+   continuous, the Truth feed can go genuinely quiet for hours -- so a
+   single number cannot be right for all of them and this one is not
+   claiming to be. Its job is to make an outlier visible next to its
+   neighbours, which is how the real case was caught. Read the row, not
+   the colour. */
+const NW_QUIET_AMBER=60;
+function nwQuiet(src,cut){
+  let newest='';
+  (NEWS.items||[]).forEach(function(i){
+    if((i.src||'other')!==src)return;
+    const t=i.t||'';
+    if(t&&t<=cut&&t>newest)newest=t;
+  });
+  if(!newest)return null;
+  const a=Date.parse(newest.replace(' ','T')),
+        b=Date.parse(String(cut).replace(' ','T'));
+  if(!isFinite(a)||!isFinite(b))return null;
+  const m=Math.floor((b-a)/60000);
+  return m<0?null:m;
+}
+function nwQuietTxt(m){
+  if(m==null)return '';
+  if(m<60)return m+'m';
+  const h=Math.floor(m/60);
+  return h<24?(h+'h'+(m%60?(m%60)+'m':'')):(Math.floor(h/24)+'d');
+}
+
 function nwSf(){
   const el=$('#nwsf');
   if(!el||!NEWS||!NEWS.items)return;
@@ -6407,9 +6494,19 @@ function nwSf(){
   });
   seen.sort();
   el.innerHTML=seen.map(function(k){
+    const q=nwQuiet(k,cut), qt=nwQuietTxt(q);
+    const loud=(q!=null&&q>=NW_QUIET_AMBER);
     return '<button type="button" data-src="'+nwEsc(k)+'" class="'+
       (nwSrcOn(k)?'on':'')+'" title="'+nwEsc(nwSrcName(k))+
-      ' \u2014 click to hide">'+nwEsc(nwSrcName(k))+' '+n[k]+'</button>';
+      (q==null?' \u2014 nothing from this feed yet'
+              :' \u2014 last published '+qt+' ago, as of '+cut.slice(11,16)+
+               ' CT. This is how long THEY have been quiet, not whether we '+
+               'reached them; a feed can answer normally and publish '+
+               'nothing. Amber past '+NW_QUIET_AMBER+' min is a display '+
+               'convention, not a tested threshold.')+
+      ' \u2014 click to hide">'+nwEsc(nwSrcName(k))+' '+n[k]+
+      (qt?'<span class="nwq'+(loud?' loud':'')+'">\u00b7 '+qt+'</span>':'')+
+      '</button>';
   }).join('');
   Array.prototype.forEach.call(el.querySelectorAll('button'),function(b){
     b.onclick=function(){
