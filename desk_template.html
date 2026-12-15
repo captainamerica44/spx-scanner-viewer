@@ -6594,6 +6594,45 @@ function render(){
    So resize them explicitly once the page is actually visible. Plots that
    were already the right size are a no-op, which is why this can run on
    every tab click instead of being tracked per tab. */
+/* Charts on a tab you cannot see are redrawn at full price.
+
+   The live feed pushes a cycle every 15s and render() redraws the desk.
+   Measured on Streamlit 2026-12-15 mid-session: one push blocked the main
+   thread for 602 ms, of which 319 ms was 19 Plotly.react() calls -- and 12
+   of those 19, worth 220 ms, were charts sitting behind display:none on
+   Heat Map, Gamma Grid, Positioning, Whales and Trend Matrix. Sixty-nine
+   percent of the chart budget went on pictures nobody was looking at, four
+   times a minute, and the page stuttered under the reader's cursor for it.
+
+   So a redraw aimed at a hidden page is parked rather than run, and the
+   LAST one parked is replayed when that page is opened -- the only one
+   that matters, the rest having been superseded while the tab was shut.
+   The reader sees current numbers either way. The work just stops
+   happening in the gaps.
+
+   Only charts Plotly has ALREADY drawn get parked. A first draw always
+   goes through, because callers chain .then(g => g.on(...)) to attach
+   handlers and that needs a real graph div, not a promise of one. */
+(function(){
+  if(!window.Plotly||!Plotly.react)return;
+  const real=Plotly.react.bind(Plotly), parked=new Map();
+  Plotly.react=function(gd){
+    const el=(typeof gd==='string')?document.getElementById(gd):gd;
+    if(el&&el.data&&el.closest&&el.closest('.page')&&el.offsetParent===null){
+      parked.set(el,Array.prototype.slice.call(arguments));
+      return Promise.resolve(el);
+    }
+    return real.apply(null,arguments);
+  };
+  window.flushParkedCharts=function(root){
+    parked.forEach(function(args,el){
+      if(root&&!root.contains(el))return;
+      if(el.offsetParent===null)return;        /* opened, then shut again */
+      parked.delete(el);
+      try{real.apply(null,args);}catch(e){}
+    });
+  };
+})();
 function showPage(pg){
   if(!pg)return;
   pg.classList.add('on');
@@ -6602,6 +6641,9 @@ function showPage(pg){
      mounts now rather than at load, for the reason written at
      nwtvRender(), and the charts below resize. */
   if(pg.id==='p-news'&&typeof nwtvRender==='function')nwtvRender();
+  /* Replay whatever was parked while this page was shut -- BEFORE the
+     resize below, so the resize measures a chart holding current data. */
+  if(typeof flushParkedCharts==='function')flushParkedCharts(pg);
   if(!window.Plotly||!Plotly.Plots||!Plotly.Plots.resize)return;
   pg.querySelectorAll('.js-plotly-plot').forEach(function(g){
     try{Plotly.Plots.resize(g);}catch(e){}
