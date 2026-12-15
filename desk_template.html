@@ -5861,10 +5861,20 @@ function applyLive(delta){
         const t=b[0];
         if(!t)return;
         const row={t:t,o:b[1],h:b[2],l:b[3],c:b[4]};
+        /* Volume rides in the sixth slot. drawVol() drops any bar without
+           it, so losing it here does not dim the volume panel -- it ends
+           it, at whatever minute the page was loaded on. A tick carries
+           no volume (its CSV has no such column), so where the delta has
+           none, keep the figure the last rebuild gave this minute rather
+           than overwriting it with nothing. */
+        if(b[5]!=null)row.v=b[5];
         if(row.c==null)return;
         const i=d.bars.length-1;
         if(i>=0&&t<d.bars[i].t)return;          /* older than we have */
-        if(i>=0&&t===d.bars[i].t)d.bars[i]=row; else d.bars.push(row);
+        if(i>=0&&t===d.bars[i].t){
+          if(row.v==null&&d.bars[i].v!=null)row.v=d.bars[i].v;
+          d.bars[i]=row;
+        }else d.bars.push(row);
       });
     }
     /* expected move: append this cycle's quotes and index them, exactly as
