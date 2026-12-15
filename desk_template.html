@@ -2216,6 +2216,7 @@ function drawGauges(){
 }
 
 function drawHeat(){
+  if(hiddenPage('heat'))return;
   const d=DAY[SYM],h=d.heat,tl=d.timeline,p=tl[TI];
   const cut=h.times.findIndex(t=>t>p.t), n=cut<0?h.times.length:cut;
   /* Clamp the colour range to the 92nd percentile of |z|. A handful of strikes carry
@@ -2620,6 +2621,7 @@ function drawEdgeSwitch(){
 let OIH='oi';
 
 function drawOIHeat(){
+  if(hiddenPage('oiheat'))return;
   const el=$('#oiheat'); if(!el)return;
   const sub=$('#oihsub'), say=$('#says-oih'), bar=$('#oihbar');
   if(bar)bar.innerHTML='<span class="xlab">show</span>'+
@@ -2953,6 +2955,7 @@ function drawEMGauge(){
 }
 
 function drawWallRuns(){
+  if(hiddenPage('wallrun'))return;
   const d=DAY[SYM], tl=d.timeline.slice(0,TI+1);
   const step=strikeStep(d), tr=[], ys=[], runsBy={};
   WROLES.forEach(function(R){
@@ -6594,6 +6597,37 @@ function render(){
    So resize them explicitly once the page is actually visible. Plots that
    were already the right size are a no-op, which is why this can run on
    every tab click instead of being tracked per tab. */
+/* The same waste one level up: the WORK behind a hidden chart.
+
+   Parking the redraw stopped Plotly drawing hidden tabs, but the draw
+   functions still ran in full and only discovered at the last line that
+   nobody would see the result. Measured on Streamlit 2026-12-15, after
+   the parking fix was live: render() was still 439 ms, and drawOIHeat()
+   alone was 222 ms of it -- over half the budget -- building the
+   full-chain OI matrix, strikes x expiries, every 15 seconds, for a tab
+   that was shut. The Plotly call it ends with cost 1.2 ms by then. The
+   expensive part was never the drawing. It was the arithmetic in front.
+
+   So the heat page's three draws return at the top when their page is
+   shut, and mark it dirty; showPage() runs them when it is opened.
+   Everything those three touch lives inside p-heat -- all eleven
+   elements, checked -- so there is nothing outside left to go stale.
+
+   drawNews(), the suspect going in, measured 2.3 ms. It was not the
+   news, and the 32 KB of headlines in the delta are not the problem
+   they looked like. */
+const DIRTY_PAGES={};
+function hiddenPage(id){
+  const el=document.getElementById(id);
+  if(!el||!el.closest)return false;
+  const pg=el.closest('.page');
+  if(!pg||pg.classList.contains('on'))return false;
+  DIRTY_PAGES[pg.id]=1;
+  return true;
+}
+const PAGE_REDRAW={
+  'p-heat':function(){drawHeat();drawOIHeat();drawWallRuns();}
+};
 /* Charts on a tab you cannot see are redrawn at full price.
 
    The live feed pushes a cycle every 15s and render() redraws the desk.
@@ -6636,6 +6670,13 @@ function render(){
 function showPage(pg){
   if(!pg)return;
   pg.classList.add('on');
+  /* Run the draws that returned early while this page was shut -- before
+     the chart flush below, so they lay out at the page's real size. */
+  if(DIRTY_PAGES[pg.id]){
+    delete DIRTY_PAGES[pg.id];
+    const f=PAGE_REDRAW[pg.id];
+    if(f){try{f();}catch(e){}}
+  }
   /* A tab that was hidden has just been given a size. Anything that
      needed one to draw itself gets told here -- the TradingView column
      mounts now rather than at load, for the reason written at
