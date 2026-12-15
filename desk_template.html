@@ -6375,6 +6375,20 @@ function nwtvRender(){
           tog.textContent=(NWTVON?'\u2212':'+')+' TradingView';}
   nwRail();
   if(!NWTVON||NWTVLOADED)return;
+  /* NOT WHILE THE TAB IS HIDDEN, and this cost the column a whole day.
+
+     The News page is display:none until it is clicked, so at page load
+     this box is zero by zero. The Web Component renders nothing at that
+     size, the watchdog below counted its ten ticks against a frame that
+     never had a chance, deleted it, and because NWTVLOADED was already
+     true, clicking News afterwards rebuilt nothing. Measured 2026-12-14:
+     load and leave the Market tab up -> "did not render"; load and click
+     News at once -> 1,678 px of feed, same code, same minute.
+
+     So leave NWTVLOADED false and come back when it is on screen.
+     showPage() calls this again the moment the News page opens, the same
+     way it resizes Plotly charts that were drawn while hidden. */
+  if(box&&box.offsetParent===null)return;
   NWTVLOADED=true;
   /* In a srcdoc frame, NOT injected into this document.
 
@@ -6424,6 +6438,10 @@ function nwtvRender(){
             fr.contentDocument.querySelector('tv-news-feed'); }catch(e){}
     if(el&&el.getBoundingClientRect().height>40){
       clearInterval(poll); return; }
+    /* Switching to another tab mid-load hides this box and stops the
+       widget rendering. That is not a failure, so do not spend a tick
+       on it -- wait, and the count resumes when the column is back. */
+    if(box.offsetParent===null)return;
     if(++n>=10){clearInterval(poll);
       fr.remove();
       box.innerHTML='<div class="nwxoff">TradingView did not render the '+
@@ -6579,6 +6597,11 @@ function render(){
 function showPage(pg){
   if(!pg)return;
   pg.classList.add('on');
+  /* A tab that was hidden has just been given a size. Anything that
+     needed one to draw itself gets told here -- the TradingView column
+     mounts now rather than at load, for the reason written at
+     nwtvRender(), and the charts below resize. */
+  if(pg.id==='p-news'&&typeof nwtvRender==='function')nwtvRender();
   if(!window.Plotly||!Plotly.Plots||!Plotly.Plots.resize)return;
   pg.querySelectorAll('.js-plotly-plot').forEach(function(g){
     try{Plotly.Plots.resize(g);}catch(e){}
