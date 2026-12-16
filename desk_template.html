@@ -4869,13 +4869,17 @@ function openMark(t,now){
   const d=DAY[SYM]||{}, tl=d.timeline||[];
   const p=tl[TI];
   if(!p||!t.in_ts)return '';
+  if((t.und||'SPX')!==SYM||/condor/.test(t.ty||''))return '';      // another index's move says nothing here
   const inHM=t.in_ts.slice(11,16);
   let entry=null;
   for(const q of tl){ if(q.t<=inHM)entry=q; else break; }
   if(!entry)return '';
 
   const move=p.s-entry.s;
-  const isPut=(t.ty||'').toLowerCase()==='put';
+  /* A SOLD call spread wins when the index falls, like a bought put; a sold
+     put spread wins when it rises. */
+  const ty=(t.ty||'').toLowerCase(), sold=/credit/.test(ty);
+  const isPut=sold?/call/.test(ty):/put/.test(ty), kPut=/put/.test(ty);
   /* Signed FOR THE POSITION: a put gains as spot falls, so the number a
      put card shows is the move in its own favour, not the index's. */
   const favour=isPut?-move:move;
@@ -4887,7 +4891,7 @@ function openMark(t,now){
     /* Every option these bots log is XSP, which is SPX/10. Compare on
        the same scale or a 708 strike looks 6,000 points away. */
     const k=t.strike*((/^XSP/.test(t.sym||'')&&SYM==='SPX')?10:1);
-    const itm=isPut?(p.s<k):(p.s>k);
+    const itm=kPut?(p.s<k):(p.s>k);
     const away=Math.abs(p.s-k);
     moneyness='<span class="omon '+(itm?'itm':'otm')+'">'+
       (itm?'ITM':'OTM')+' '+fmt(away,away<10?2:0)+'</span>';
@@ -4901,6 +4905,29 @@ function openMark(t,now){
     '</div>';
 }
 
+/* The last scanner cycle of a day is stamped ~14:59, but cash settlement is
+   logged at 15:01. Reading the cards at 14:59 left those trades OPEN forever
+   and short of the total. At the live edge every logged trade has happened, so
+   the clock there is the end of the day; scrubbed back, it is the slider's. */
+function deskClock(){
+  const tl=(DAY[SYM]&&DAY[SYM].timeline)||[];
+  return (!tl.length||TI>=tl.length-1)?'23:59':tl[TI].t;
+}
+
+function sessionOver(){
+  const tl=(DAY[SYM]&&DAY[SYM].timeline)||[];
+  return tl.length&&hm(tl[tl.length-1].t)>=14*60+50;
+}
+function heldText(t){
+  return t.what+' \u00b7 since '+(t.d||'').slice(5)+' '+(t.in_ts||'').slice(11,16)+
+    (t.in_px!=null?' @ '+fmt(t.in_px,2):'')+(t.exp?' \u00b7 expires '+t.exp.slice(5):'');
+}
+/* [all-time, today] for the whole desk, each trade once. The top-bar chip and
+   the Strategy Desk header both use it, so they cannot disagree. */
+function deskAll(live){
+  return live.reduce((a,b)=>a+(b.pnl_counted!=null?b.pnl_counted:(b.pnl||0)),0);
+}
+
 function botStatus(b,now){
   if(!b.present)return{k:'problem',t:'NO FILE',cls:'problem'};
   /* Trust the extractor's reading of the scheduler code, not a bare !==0.
@@ -4910,7 +4937,9 @@ function botStatus(b,now){
      fires at 14:35, so before then "NOT RUN" would be a false alarm. */
   if(!b.ran_today){
     const due=(sc.trigger||'').slice(11,16);
-    if(due&&hm(due)>hm(now))
+    const tl=(DAY[SYM]&&DAY[SYM].timeline)||[];
+    const at=(tl[TI]||{}).t||now;                 // really-now, not deskClock
+    if(due&&hm(due)>hm(at))
       return{k:'waiting',t:'DUE '+due,cls:'waiting',why:'not scheduled yet today'};
     return{k:'problem',t:'NOT RUN',cls:'problem',
            why:'scheduled '+(due||'?')+' but no run recorded today'};
@@ -4926,11 +4955,17 @@ function botStatus(b,now){
     else closed.push(t);
   });
   if(open)return{k:'open',t:'OPEN',cls:'open',trade:open,flash:flash};
+  /* A position on right now, from the bot's own *_open file. Live edge only. */
+  const on=now==='23:59'?(b.open_now||[]):[];
+  if(on.length&&!closed.length)
+    return{k:'open',t:'OPEN',cls:'open',held:on[0]};
   if(closed.length){
     const pnl=closed.reduce((a,t)=>a+(t.usd||0),0);
     return{k:'traded',t:'TRADED TODAY',cls:pnl>=0?'traded':'tradedl',
            pnl:pnl,n:closed.length,win:pnl>=0};
   }
+  if(b.next_morning&&now==='23:59'&&sessionOver())
+    return{k:'waiting',t:'SCORES NEXT A.M.',cls:'waiting'};
   return{k:'waiting',t:'WAITING',cls:'waiting'};
 }
 
@@ -4944,20 +4979,24 @@ function botStatus(b,now){
 function drawPnlChip(){
   const el=$('#pnlchip'); if(!el)return;
   const live=BOTS.filter(b=>b.present);
-  const all=live.reduce((a,b)=>a+(b.pnl||0),0);
+  /* pnl_counted leaves out trades a second bot also logged (extract_bots
+     SAME_TRADE): OR/EMA filtered takes the OR/EMA live trade, R2 ORB LIVE
+     shadows R2 ORB. Their cards keep the full record. */
+  const all=deskAll(live);
   const now=(DAY[SYM]&&DAY[SYM].timeline[TI])?DAY[SYM].timeline[TI].t:'14:59';
-  const N=hm(now);
+  const N=hm(deskClock());
   /* At the live edge the day is as far along as it gets, so trades whose
      log rows carry no timestamp can be counted: they happened today, we
      just cannot say when. Scrubbed back, they are left out, because
      dropping an untimed trade onto an earlier clock would be look-ahead --
      the same mistake the OI payload had. Either way the tooltip says how
      many are untimed, so the headline is never quietly short.
-     OR/EMA filtered and QQQ put are the two writing rows this way. */
+     */
   const edge=(TI>=((DAY[SYM]&&DAY[SYM].timeline||[]).length-1));
-  let day=0, n=0, open=0, untimed=0, uusd=0;
+  let day=0, n=0, open=0, untimed=0, uusd=0, dups=0;
   live.forEach(function(b){
     (b.today||[]).forEach(function(t){
+      if(t.dup){dups++;return;}             // counted on the other bot
       const i=t.in_ts?hm(t.in_ts.slice(11,16)):null;
       const o=t.out_ts?hm(t.out_ts.slice(11,16)):null;
       if(i==null){                          // no clock on this row
@@ -4970,6 +5009,8 @@ function drawPnlChip(){
       day+=(t.usd||0); n++;
     });
   });
+  if(edge)live.forEach(b=>{open+=(b.open_now||[]).length;});
+  const late=live.filter(b=>b.next_morning&&!(b.today||[]).length).length;
   const cls=v=>v>0?'up':(v<0?'dn':'flat');
   const sgn=v=>(v>0?'+':v<0?'\u2212':'')+'$'+
     Math.abs(Math.round(v)).toLocaleString();
@@ -4983,6 +5024,8 @@ function drawPnlChip(){
     (untimed?' \u00b7 '+untimed+' trade'+(untimed>1?'s':'')+' today ('+
       sgn(uusd)+') logged with no timestamp, '+
       (edge?'counted here':'left out until the live edge'):'')+
+    (dups?' \u00b7 '+dups+' duplicate'+(dups>1?'s':'')+' of another bot\u2019s trade not added':'')+
+    (late?' \u00b7 '+late+' bots only score a day the next morning, so today can still change':'')+
     ' \u00b7 read at '+now+'. Click for the Strategy Desk.';
   el.onclick=function(){
     const t=document.querySelector('.tab[data-p="desk"]');
@@ -5368,10 +5411,13 @@ function sparkPath(eq,w,h){
 function drawBots(){
   const now=(DAY[SYM]&&DAY[SYM].timeline[TI])?DAY[SYM].timeline[TI].t:'14:59';
   const live=BOTS.filter(b=>b.present);
-  const st=new Map(live.map(b=>[b.label,botStatus(b,now)]));
+  const st=new Map(live.map(b=>[b.label,botStatus(b,deskClock())]));
   const count=k=>live.filter(b=>st.get(b.label).k===k).length;
 
-  $('#desknote').innerHTML='Status is read at the replay clock <b>'+now+
+  const tot=deskAll(live), m=v=>(v<0?'\u2212$':'+$')+Math.abs(Math.round(v)).toLocaleString();
+  const day=live.reduce((a,b)=>a+(b.today||[]).reduce((x,t)=>x+(t.dup?0:(t.usd||0)),0),0);
+  $('#desknote').innerHTML='<b>All paper trades '+m(tot)+'</b> \u00b7 session total <b>'+m(day)+
+    '</b>. Each trade is counted once, so cards marked \u201csame trade as\u201d are not added again.<br>Status is read at the replay clock <b>'+now+
     '</b> \u2014 scrub the slider on the Market tab and the cards walk through '+
     'waiting, a 2-minute entry flash, open, then traded. Cards under 20 trades '+
     'carry an <span class="early">EARLY</span> tag; nothing is dimmed. '+
@@ -5414,7 +5460,9 @@ function cardSmall(b,s){
   const col=(b.pnl||0)>0?'#4ade80':'#f87171', zero=b.n===0;
   const w=b.win||0, a=-Math.PI+Math.PI*(w/100);
   let line='';
-  if(s.k==='open'&&s.trade)
+  if(s.held)
+    line='<div class="meta">'+heldText(s.held)+'</div>';
+  else if(s.k==='open'&&s.trade)
     line='<div class="meta">'+(s.trade.strike?fmt(s.trade.strike,0)+' '+
       (s.trade.ty||'').toUpperCase()+' ':'')+'entered '+
       (s.trade.in_ts||'').slice(11,16)+(s.trade.in_px!=null?' @ '+
@@ -5423,18 +5471,22 @@ function cardSmall(b,s){
     line='<div class="meta">'+s.n+' today \u00b7 <b style="color:'+
       (s.pnl>=0?'#4ade80':'#f87171')+'">'+(s.pnl>=0?'+':'')+'$'+
       Math.abs(s.pnl).toFixed(0)+'</b></div>';
+  if(b.rt)line+='<div class="meta dim">real time from '+b.rt_from.slice(5)+': '+
+    (b.rt_n?b.rt_n+' trade'+(b.rt_n>1?'s':'')+', '+(b.rt_pnl<0?'\u2212$':'+$')+
+      Math.abs(b.rt_pnl).toFixed(0)+' \u00b7 rest is replay':b.n?'none yet \u00b7 these are replays':'none yet')+'</div>';
+  if(b.dup_of)line+='<div class="meta dim">same trade as '+b.dup_of+'</div>';
 
   return '<div class="bot st-'+(s.k==='traded'?(s.win?'win':'loss'):s.k)+
     (s.k==='open'?' live':'')+(s.flash?' flash':'')+
     '" data-l="'+b.label+'">'+
     '<div class="bh"><div class="bn">'+b.label+
-      (b.live?'<span class="livetag">LIVE</span>':'')+badge(s)+
+      (b.live?'<span class="livetag"'+(b.armed===false?' style="opacity:.6">DISARMED':'>LIVE')+'</span>':'')+badge(s)+
       '<span class="nbadge">n='+b.n+'</span>'+
       (b.thin?'<span class="early">EARLY</span>':'')+'</div>'+
     '<div class="bp mono" style="color:'+(zero?'#55606f':col)+'">'+
-      (zero?'--':(b.pnl>=0?'+':'')+b.pnl.toFixed(0))+'</div></div>'+
-    (zero?'<div class="meta" style="padding:12px 0 10px">Never traded \u2014 '+b.skip+
-          ' rows, all no-signal'+(b.shadow?' or shadow':'')+'.</div>'
+      (zero?'$0':(b.pnl>=0?'+':'')+b.pnl.toFixed(0))+'</div></div>'+
+    (zero?'<div class="meta" style="padding:12px 0 10px">Never traded'+(b.skip?' \u2014 '+b.skip+
+          ' rows, all no-signal'+(b.shadow?' or shadow':''):'')+'.</div>'
         :'<svg class="spark" viewBox="0 0 230 42" preserveAspectRatio="none">'+
          '<path d="'+sparkPath(b.eq,230,42)+'" stroke="'+col+'"/></svg>')+
     '<div class="bm"><div class="meta">'+b.n+' trade'+(b.n===1?'':'s')+
@@ -5483,6 +5535,10 @@ function cardOpen(b,s,now){
     '<td class="dim" style="font-size:9px">'+(t.why||'')+'</td></tr>').join('');
 
   let openBox='';
+  if(s.held)openBox='<div class="verdict bull" style="margin-bottom:12px">'+
+    '<b>POSITION OPEN</b> \u2014 '+heldText(s.held)+'</div>';
+  if(b.dup_of)openBox+='<div class="dim" style="margin-bottom:10px">Same trade as '+
+    b.dup_of+'. Shown here for comparison, not added to the desk total.</div>';
   if(s.k==='open'&&s.trade){
     const t=s.trade;
     /* The archive begins at 08:30. A bot that entered premarket -- XSP straddle
@@ -5508,11 +5564,11 @@ function cardOpen(b,s,now){
   return '<div class="bot xopen st-'+(s.k==='traded'?(s.win?'win':'loss'):s.k)+
     (s.flash?' flash':'')+'" data-l="'+b.label+'">'+
     '<div class="bh"><div class="bn">'+b.label+
-      (b.live?'<span class="livetag">LIVE</span>':'')+badge(s)+
+      (b.live?'<span class="livetag"'+(b.armed===false?' style="opacity:.6">DISARMED':'>LIVE')+'</span>':'')+badge(s)+
       '<span class="nbadge">n='+b.n+'</span>'+
       (b.thin?'<span class="early">EARLY</span>':'')+'</div>'+
     '<div class="bp mono" style="color:'+col+'">'+
-      (b.pnl==null?'--':(b.pnl>=0?'+':'')+b.pnl.toFixed(0))+'</div></div>'+
+      (b.pnl==null?(b.n===0?'$0':'--'):(b.pnl>=0?'+':'')+b.pnl.toFixed(0))+'</div></div>'+
     '<div class="bx">'+
 
     '<div>'+openBox+
@@ -5542,7 +5598,7 @@ function cardOpen(b,s,now){
         '<div><div class="f">Win rate</div><div class="v">'+
           (b.win==null?'--':b.win.toFixed(0)+'%')+'</div></div>'+
         '<div><div class="f">Total</div><div class="v" style="color:'+col+'">'+
-          (b.pnl==null?'--':(b.pnl>=0?'+':'')+b.pnl.toFixed(0))+'</div></div>'+
+          (b.pnl==null?(b.n===0?'$0':'--'):(b.pnl>=0?'+':'')+b.pnl.toFixed(0))+'</div></div>'+
         '<div><div class="f">Avg win</div><div class="v pos">'+
           (b.avg_win==null?'--':'+'+b.avg_win.toFixed(0))+'</div></div>'+
         '<div><div class="f">Avg loss</div><div class="v neg">'+
