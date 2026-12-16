@@ -1143,6 +1143,34 @@ const mins=t=>{const p=t.split(':').map(Number);return (p[0]-8)*60+p[1]-30;};
    on a real date axis instead. */
 const DT=t=>DAY[SYM].date+' '+t+':00';
 
+/* ONE time axis for the price pane and the volume pane beneath it.
+
+   The two sit at the same x domain and the same left/right margins, so
+   the only thing that can pull them out of column is the RANGE -- and
+   the price chart was letting Plotly autorange while the volume pane
+   pinned itself to the session. Measured 2026-12-15: Plotly padded the
+   candles out to 08:13-15:14 against the volume pane's 08:30-14:59, so
+   the same 628px carried 421 minutes above and 389 below. The panes
+   agreed at the open and drifted apart all day -- by the close a volume
+   bar sat 23px to the RIGHT of the candle it belongs to.
+
+   The range is the whole SESSION, not the replayed slice, so scrubbing
+   the slider runs a cursor across a fixed day rather than restretching
+   it underneath you. That is what the volume pane has always done; the
+   price chart simply was never told. */
+function sessionX(d){
+  const b=d.bars||[];
+  if(!b.length)return undefined;      /* undefined => Plotly autoranges */
+  const ms=t=>new Date(d.date+' '+t+':00').getTime();
+  const pad=(d.bars1m?1:2)*60000;     /* a bar each side, so the first and
+                                         last candles are not half cut off */
+  const f=function(v){
+    const z=new Date(v), p=n=>String(n).padStart(2,'0');
+    return z.getFullYear()+'-'+p(z.getMonth()+1)+'-'+p(z.getDate())+' '+
+      p(z.getHours())+':'+p(z.getMinutes())+':'+p(z.getSeconds());};
+  return [f(ms(b[0].t)-pad), f(ms(b[b.length-1].t)+pad)];
+}
+
 let DAY={},BOTS=[],EXT={},REG={},LVR={},ALR={},SYM='SPX',TI=0;
 
 /* Which line groups are drawn. Every one of these can be switched off from the
@@ -1316,9 +1344,8 @@ function drawVol(){
       (b.v/med).toFixed(1)+'\u00d7 median<br>'+
       '<span style="font-size:9px">'+d.volsrc+' \u00b7 Robinhood tape</span>';});
 
-  /* The x range is the MAIN chart's, not this slice's, so the two panes
-     stay column-for-column aligned even before the session fills out. */
-  const xr=[DT(bars[0].t),DT(bars[bars.length-1].t)];
+  /* Both panes take the same range from the same place -- see sessionX. */
+  const xr=sessionX(d);
   Plotly.react('vol',[{type:'bar',x:x,y:bb.map(function(b){return b.v/med;}),
     marker:{color:col,line:{width:0}},width:undefined,
     hovertext:hov,hoverinfo:'text',name:'volume'}],
@@ -1826,6 +1853,7 @@ function drawMain(){
        back, so the price chart still stands alone. */
     xaxis:Object.assign({},AX,{domain:[0,.80],type:'date',nticks:9,
       rangeslider:{visible:false},tickformat:'%H:%M',
+      range:sessionX(d),
       showticklabels:!volOn(d)}),
     xaxis2:Object.assign({},AX,{domain:[.835,1],zeroline:true,
       title:{text:(EDGE==='oi')?'open interest'
