@@ -249,6 +249,18 @@ th:first-child,td:first-child{text-align:left}
 td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
  font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
 .pos{color:#4ade80}.neg{color:#f87171}.dim{color:#55606f}
+/* deep-chain whale prints (whale_watch.py) */
+.wwt td,.wwt th{white-space:nowrap;padding:3px 0 3px 10px;font-size:11px}
+.wwt td:first-child,.wwt th:first-child{padding-left:0;text-align:left}
+.wwt th{color:#49525f;font-weight:500;text-align:left}
+.wwt .num{text-align:right}
+.wwt tr.blk td{font-weight:600}
+.wwt .chip{font-size:9px;margin-right:3px}
+.wwempty{font-size:11px;padding:6px 0}
+.wwsum{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;font-size:11px}
+.wwsum .wk{background:#141b28;border:1px solid #1f2838;border-radius:6px;padding:3px 8px}
+.wwsum .wk b{color:#e5e7eb}
+.wwsum .wk.cur{border-color:#3b82f6}
 #regime .rg{background:#0b0f18;border:1px solid #1b2230;border-radius:8px;
   padding:9px 10px;margin-bottom:8px}
 #regime .rgh{display:flex;justify-content:space-between;align-items:baseline;
@@ -774,6 +786,14 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
   </div>
 
   <div class="grid" style="margin-bottom:12px">
+    <div class="card c12">
+      <h2>Today's very large whale prints <span class="sub" id="wwcsub"></span></h2>
+      <div class="wwsum" id="wwcsum"></div>
+      <div id="wwctab"></div>
+    </div>
+  </div>
+
+  <div class="grid" style="margin-bottom:12px">
     <div class="card c6">
       <h2 id="bgwh">Between the walls <span class="sub" id="bgwsub"></span></h2>
       <div id="bgwall"></div>
@@ -852,6 +872,13 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
       <div class="dim" id="threshinfo"
            style="font-size:10px;margin:-2px 0 7px"></div>
       <div id="ptab"></div></div>
+    <div class="card c12"><h2>Deep-chain whale prints <span class="sub" id="wwsub"></span></h2>
+      <div class="dim" style="font-size:10px;margin:-2px 0 7px">
+        From <b>whale_watch.py</b>: every strike, next 3 expirations, all desk tickers,
+        polled every 2 min. Catches deep ITM/OTM blocks the scanner's strike window
+        cannot see. Size = volume jump between polls (no tape), so time is a 2-min window.
+        <b>SINGLE_BLOCK</b> = last trade alone was &ge; half the jump.</div>
+      <div id="wwtab"></div></div>
     <div class="card c12"><h2>Session shape</h2>
       <div class="legend" style="margin-bottom:6px">
         <label class="lg"><input type="checkbox" id="allprints">
@@ -5908,6 +5935,9 @@ async function reloadData(){
 function applyLive(delta){
   if(!delta||!delta.t)return false;
   let touched=false;
+  /* Deep-chain whale prints ride the delta for the Streamlit viewer, which
+     cannot fetch ../data/whale_watch.json. The desk gets them both ways. */
+  if(delta.whales&&delta.whales.prints){WW=delta.whales;drawWW();}
   /* Headlines REPLACE rather than merge -- see desk_export.live(). Done
      before the early returns below so a delta for another session still
      refreshes the news, which is not session-scoped.
@@ -6649,6 +6679,102 @@ function nwtvNote(){
     ((d&&d.date)||'the session')+' '+((tl[TI]||{}).t||'')+'.';
 }
 
+/* ---- deep-chain whale prints (whale_watch.py -> data/whale_watch.json) ----
+   Separate from day.json on purpose: the checker writes its own file every
+   2-minute poll, so neither the server nor the extractors had to change.
+   Live only -- like the news column, it does not follow the replay slider. */
+let WW=null;
+function wwRowHTML(x,withSym){
+  const tags=(x.tags||'').split('|').filter(Boolean);
+  const blk=tags.indexOf('SINGLE_BLOCK')>=0;
+  const ty=(x.type||'').toUpperCase();
+  const dirc=(x.side==='AT_ASK')?(ty==='CALL'?'bull':'bear'):
+             (x.side==='AT_BID')?(ty==='CALL'?'bear':'bull'):'dim';
+  const chips=tags.map(t=>'<span class="chip '+t+'">'+t+'</span>').join('');
+  const mon=(x.moneyness||'')+' '+(x.money_pct!=null?x.money_pct.toFixed(1)+'%':'');
+  return '<tr class="'+(blk?'blk':'')+'">'+
+    '<td class="dim">'+(x.ts||'').slice(-8,-3)+'</td>'+
+    (withSym?'<td><b>'+x.symbol+'</b></td>':'')+
+    '<td class="'+dirc+'">'+fmt(x.strike,x.strike%1?1:0)+' '+ty+'</td>'+
+    '<td class="dim">'+(x.expiration||'').slice(5)+' ('+x.dte+'d)</td>'+
+    '<td class="num">'+fmt(x.contracts,0)+'</td>'+
+    '<td class="num">$'+(x.price_used!=null?x.price_used.toFixed(2):'')+'</td>'+
+    '<td class="num"><b>$'+(x.premium/1e6).toFixed(1)+'M</b></td>'+
+    '<td class="side '+(x.side||'')+'">'+(x.side||'')+'</td>'+
+    '<td class="dim">'+mon+'</td>'+
+    '<td class="num dim">'+(x.extrinsic!=null?x.extrinsic.toFixed(2):'')+'</td>'+
+    '<td>'+chips+'</td></tr>';
+}
+function wwHead(withSym){
+  return '<tr><th>Time</th>'+(withSym?'<th>Ticker</th>':'')+'<th>Contract</th>'+
+    '<th>Exp</th><th class="num">Size</th><th class="num">Price</th>'+
+    '<th class="num">Premium</th><th>Side</th><th>Money</th>'+
+    '<th class="num">Extr.</th><th>Tags</th></tr>';
+}
+function wwStatus(){
+  if(!WW)return 'no data — is whale_watch running?';
+  const lp=WW.last_poll?WW.last_poll.slice(-8):'none yet';
+  let st='last poll '+lp;
+  if(WW.last_poll){
+    const age=(Date.now()-new Date(WW.last_poll.replace(' ','T')).getTime())/1000;
+    if(age>WW.every_s*3)st+=' · <span class="neg">stale</span>';
+  }
+  return st+' · $'+(WW.threshold_usd/1e6)+'M+ ($'+
+    ((WW.thresholds_usd||{}).SPX||WW.threshold_usd)/1e6+'M SPX)';
+}
+function drawWW(){
+  const el=$('#wwtab'); if(!el)return;
+  const today=WW&&WW.prints?WW.prints.slice().reverse():[];
+  const sub=$('#wwsub');
+  if(sub)sub.innerHTML=today.length+' today (all tickers) · <span class="dim">'+wwStatus()+'</span>';
+  el.innerHTML=today.length
+    ? '<table class="wwt">'+wwHead(true)+today.map(x=>wwRowHTML(x,true)).join('')+'</table>'
+    : '<div class="dim wwempty">No deep-chain whale prints yet today.</div>';
+  if(typeof drawWWCard==='function')drawWWCard();
+}
+/* Market tab card: today's very large (deep-chain) whale prints, all tickers.
+   Same data as the Whale Prints tab card; the ticker you are viewing is
+   outlined in the summary chips. Live only, not the replay slider. */
+function drawWWCard(){
+  const el=$('#wwctab'); if(!el)return;
+  const pr=WW&&WW.prints?WW.prints.slice():[];
+  const sub=$('#wwcsub');
+  if(sub)sub.innerHTML='<span class="dim">'+wwStatus()+'</span>';
+  const sum=$('#wwcsum');
+  if(!pr.length){
+    if(sum)sum.innerHTML='';
+    el.innerHTML='<div class="dim wwempty">None yet today. A print shows here when one '+
+      'contract trades $'+((WW&&WW.threshold_usd)||1e7)/1e6+'M+ ($25M+ SPX) between two '+
+      '2-minute polls, at any strike in the next 3 expirations.</div>';
+    return;
+  }
+  const tot=pr.reduce((a,x)=>a+(x.premium||0),0);
+  const big=pr.reduce((a,x)=>(x.premium>a.premium?x:a),pr[0]);
+  const blocks=pr.filter(x=>(x.tags||'').indexOf('SINGLE_BLOCK')>=0).length;
+  const by={};
+  pr.forEach(x=>{const b=by[x.symbol]||(by[x.symbol]={n:0,p:0});b.n++;b.p+=x.premium||0;});
+  const cur=(typeof SYM!=='undefined')?SYM:'';
+  if(sum)sum.innerHTML=
+    '<span class="wk"><b>'+pr.length+'</b> prints &middot; <b>$'+(tot/1e6).toFixed(0)+'M</b></span>'+
+    '<span class="wk"><b>'+blocks+'</b> single blocks</span>'+
+    '<span class="wk">biggest <b>'+big.symbol+' '+fmt(big.strike,big.strike%1?1:0)+' '+
+      (big.type||'').toUpperCase()+' $'+(big.premium/1e6).toFixed(1)+'M</b></span>'+
+    Object.keys(by).sort((a,b)=>by[b].p-by[a].p).map(k=>
+      '<span class="wk'+(k===cur?' cur':'')+'">'+k+' <b>'+by[k].n+'</b> &middot; $'+
+      (by[k].p/1e6).toFixed(0)+'M</span>').join('');
+  el.innerHTML='<table class="wwt">'+wwHead(true)+
+    pr.reverse().map(x=>wwRowHTML(x,true)).join('')+'</table>';
+}
+
+function loadWW(){
+  return fetch('../data/whale_watch.json',{cache:'no-store'})
+    .then(function(r){ return r.ok?r.json():null; })
+    .then(function(j){ if(j)WW=j; drawWW(); })
+    /* no file here (the viewer) or a bad read: keep what we have --
+       the delta may be feeding it, and the status line shows its age */
+    .catch(function(){ drawWW(); });
+}
+
 /* One request, outside the main bundle, and it refreshes on the same beat
    as the server's own poll. */
 function loadNews(){
@@ -7045,6 +7171,7 @@ Promise.resolve(__PAYLOAD__).then(function(a){
     nwtvRender();};
   nwtvRender();
   loadNews();setInterval(loadNews,60000);
+  loadWW();setInterval(loadWW,60000);
   /* This page is rendered ONCE by streamlit_app.py and never rebuilt. Its
      feed fragment reruns on a timer and calls applyLive() with a ~16 KB
      delta -- the latest cycle, the tail of the bars, that cycle's
