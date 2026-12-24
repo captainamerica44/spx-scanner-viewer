@@ -249,6 +249,19 @@ th:first-child,td:first-child{text-align:left}
 td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
  font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
 .pos{color:#4ade80}.neg{color:#f87171}.dim{color:#55606f}
+/* what to wait for (extract_signals.py) */
+.wbx{display:grid;gap:18px 34px;grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}
+.wbv{font-size:30px;line-height:1.15;font-weight:700;margin:2px 0 6px}
+.wbw{font-size:14px;line-height:1.5;color:#e8edf5}
+.wbr{display:flex;gap:14px;padding:8px 0;border-top:1px solid #1b2230;font-size:13px;line-height:1.45}
+.wbw{margin-bottom:10px}
+.wbr span:first-child{flex:0 0 118px;color:#98a3b5}
+.wbr span:last-child{color:#e8edf5;font-weight:600;min-width:0}
+.wbh{font-size:12px;color:#98a3b5;font-weight:600;margin:4px 0 2px}
+.wbt{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+.wbt th{color:#98a3b5;font-weight:600;text-align:right;padding:5px 8px 5px 0}
+.wbt tr>:nth-child(-n+2){text-align:left;font-family:inherit}
+.wbt td{border-top:1px solid #1b2230;padding:6px 8px 6px 0;color:#d7dce5}
 /* deep-chain whale prints (whale_watch.py) */
 .wwt td,.wwt th{white-space:nowrap;padding:3px 0 3px 10px;font-size:11px}
 .wwt td:first-child,.wwt th:first-child{padding-left:0;text-align:left}
@@ -789,6 +802,14 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
         <div class="volcap" id="volcap"></div></div>
       <div class="says" id="says-main"></div>
       <details class="det"><summary>details</summary><div id="det-main"></div></details>
+    </div>
+  </div>
+
+  <div class="grid" style="margin-bottom:12px">
+    <div class="card c12">
+      <h2>What to wait for <span class="sub" id="wbsub"></span></h2>
+      <div id="waitbox"></div>
+      <details class="det"><summary>how these have done</summary><div id="wbrec"></div></details>
     </div>
   </div>
 
@@ -6075,6 +6096,7 @@ async function reloadData(){
   $('#slider').value=TI;
   LIVE_FRESH=Date.now();
   render();
+  loadSignals();
 }
 /* ---------------------------------------------------------------------
    applyLive(delta) -- merge one cycle's worth of new data into DAY.
@@ -6100,6 +6122,8 @@ function applyLive(delta){
   /* Deep-chain whale prints ride the delta for the Streamlit viewer, which
      cannot fetch ../data/whale_watch.json. The desk gets them both ways. */
   if(delta.whales&&delta.whales.prints){WW=delta.whales;drawWW();}
+  /* "What to wait for" arrives the same way, for the same reason. */
+  if(delta.signals&&delta.signals.signals){SIG=delta.signals;drawWait();}
   /* Headlines REPLACE rather than merge -- see desk_export.live(). Done
      before the early returns below so a delta for another session still
      refreshes the news, which is not session-scoped.
@@ -6324,6 +6348,7 @@ async function loadDayFiles(){
   const sl=$('#slider'); if(sl){sl.max=n-1; sl.value=TI;}
   LIVE_FRESH=Date.now();
   render();
+  loadSignals();
 }
 
 async function pollStamp(){
@@ -6928,6 +6953,173 @@ function drawWWCard(){
     pr.reverse().map(x=>wwRowHTML(x,true)).join('')+'</table>';
 }
 
+/* ---- "What to wait for" (extract_signals.py -> signals.json) ------------
+   One instruction for SPX at the slider's minute, and the exit check on the
+   paper trade it implies. The rules live in extract/signals.py and are not
+   repeated here: this only picks which of its signals is standing now.
+   SPX whatever ticker is on screen -- the rules were only tested on SPX. */
+var SIG=null;
+/* true only in the PUBLIC viewer's copy, set by make_desk_template.py: a page
+   strangers can open describes a paper signal, it does not tell them to buy. */
+const WB_PUBLIC=true;
+function loadSignals(){
+  const day=(typeof DAYBASE==='undefined'||!DAYBASE)?'../data/':DAYBASE;
+  return fetch(day+'signals.json',{cache:'no-store'})
+    .then(function(r){return r.ok?r.json():null;})
+    /* Nothing there, or the viewer, which has no such file and is fed by
+       applyLive: keep what we hold. drawWait checks the date and age itself. */
+    .then(function(j){if(j&&j.signals)SIG=j;drawWait();})
+    .catch(function(){drawWait();});
+}
+function wbMin(t){return +t.slice(0,2)*60+ +t.slice(3,5);}
+function wbHM(m){return Math.floor(m/60)+':'+('0'+m%60).slice(-2);}
+function wbUsd(v){return (v<0?'\u2212$':'$')+Math.abs(Math.round(v*100));}
+function wbAvg(v){if(v==null)return '--';const r=Math.round(v);return (r<0?'\u2212$':r>0?'+$':'$')+Math.abs(r);}
+/* What stands at minute T. Pure, so it can be tested off the page. */
+function wbState(sig,T){
+  const past=sig.signals.filter(function(s){return s.m<=T;});
+  const last=past[past.length-1]||null;
+  if(last&&T-last.m<=sig.life){                              /* newest wins */
+    /* Only these four may ever put an instruction on screen, and each only
+       for the signal it belongs to. On 2026-12-24 a page holding an older
+       signals.json met a word this code no longer knew, fell through to the
+       last branch and said "Buy the call side only" on a bounce that was a
+       skip. Anything unrecognised is now a Wait that says so. */
+    const w=last.say, ok=last.kind==='break'?w===(last.side>0?'calls':'puts')
+      :last.kind==='bounce'&&(w==='skip'||w==='both');
+    return ok?{say:w,s:last}:{say:'wait',s:last,odd:true};
+  }
+  return {say:'wait',s:last};
+}
+/* Nearest level each way whose first attempt has not been used yet. */
+function wbTriggers(sig,T,spot,cw,pw){
+  const lv=sig.levels.concat([['call wall',cw,515],['put wall',pw,515]])
+    .filter(function(l){return l[1]!=null&&l[2]<=T;});
+  const pick=function(side){
+    return lv.filter(function(l){
+      return (l[1]-spot)*side>=0&&!sig.used.some(function(u){
+        return u.kind==='break'&&u.side===side&&u.level===l[0]&&u.m<=T;});})
+      .sort(function(a,b){return Math.abs(a[1]-spot)-Math.abs(b[1]-spot);})[0]||null;};
+  return {up:pick(1),dn:pick(-1)};
+}
+function wbTrade(sig,T,t){
+  const live=sig.signals.filter(function(s){
+    return s.m<=T&&s.paper&&(s.say==='calls'||s.say==='puts'||s.say==='both');});
+  const s=live[live.length-1]; if(!s)return null;
+  const pts=s.paper.path.filter(function(x){return x[0]<=t;});
+  const x=pts[pts.length-1]||null, end=s.paper.path[s.paper.path.length-1];
+  const over=!!(s.paper.why&&end&&end[0]<=t);
+  return {s:s,x:x,over:over,why:s.paper.why};
+}
+function drawWait(){
+  const el=$('#waitbox'); if(!el)return;
+  const sub=$('#wbsub'), rec=$('#wbrec'), d=DAY&&DAY.SPX, cur=opNow();
+  const p=(d&&cur)?opAt('SPX',cur.t):null;
+  if(!SIG||!p||SIG.date!==d.date){
+    if(sub)sub.textContent='SPX only';
+    if(rec)rec.innerHTML='';
+    el.innerHTML='<div class="lnnone">no signal data for this session</div>';
+    return;
+  }
+  const T=wbMin(p.t), st=wbState(SIG,T), s=st.s, tr=wbTriggers(SIG,T,p.s,p.cw,p.pw);
+  const atEdge=cur.t===DAY[SYM].timeline[DAY[SYM].timeline.length-1].t;
+  if(sub)sub.textContent='SPX \u00b7 '+p.t+' \u00b7 paper record, not a prediction';
+  const nm=function(l){return fmt(l[1],0)+', the '+l[0];};
+  const lvs=function(q){return q.levels.map(function(l){return fmt(l[1],0)+', the '+l[0];}).join(', and ');};
+  const row=function(k,v){return '<div class="wbr"><span>'+k+'</span><span>'+v+'</span></div>';};
+  const neg=p.reg==='NEGATIVE';
+  let v='Wait', col='#fcd34d', why='', rows='';
+  const need=function(){
+    return row('Calls need',tr.up?'Two 2-minute closes above '+fmt(tr.up[1]+2,0)+' ('+nm(tr.up)+')':'No untested level above')+
+      row('Puts need',tr.dn?'Two 2-minute closes below '+fmt(tr.dn[1]-2,0)+' ('+nm(tr.dn)+')':'No untested level below')+
+      row('Bounces',neg?'Negative gamma: a confirmed one is both sides, paper only':'Gamma is not negative: skip them today');};
+  /* Old numbers are worse than none. Only at the live edge of a running day. */
+  /* Central time wherever the reader is: the viewer is opened from anywhere. */
+  const ct=new Date().toLocaleString('sv-SE',{timeZone:'America/Chicago'});
+  const today=ct.slice(0,10), nowM=wbMin(ct.slice(11,16));
+  const old=(atEdge&&d.date===today&&nowM<SIG.close)?nowM-T:0;
+  const behind=SIG.last&&T-wbMin(SIG.last)>3;
+  if(old>5||behind){
+    why=old>5?'This data is '+old+' minutes old. Do not trade from it.'
+             :'The signals are behind the chart. Give the desk a minute.';
+  }else if(T<525){
+    why='The opening range is not finished. The first signal can come at 8:45.';
+  }else if(st.odd){
+    why='This page is out of date with its data. Press Ctrl+F5 to reload it.';
+  }else if(st.say==='wait'){
+    const half=SIG.first.filter(function(f){return f.m<=T&&T-f.m<2;})[0];
+    if(T>SIG.last_entry){
+      why='No new entries after '+wbHM(SIG.last_entry)+
+        (SIG.close<900?', because the market closes early today at noon.':'. Later ones were not tested.');
+    }else{
+      why=half?'Almost. One close '+(half.side>0?'above ':'below ')+fmt(half.price,0)+', the '+half.level+'. It needs a second.'
+        :'Nothing has confirmed'+(s?' since '+wbHM(s.m):'')+'.';
+      rows=need();
+    }
+  }else{
+    const up=s.side>0, both=st.say==='both', leg=s.paper&&s.paper.legs;
+    const spread=function(g){return fmt(g.k,0)+'/'+fmt(g.k+5*g.sd,0)+(g.ty==='c'?' call':' put')+' spread, about '+wbUsd(g.cost);};
+    if(s.kind==='break')why='SPX closed twice '+(up?'above ':'below ')+lvs(s)+'.';
+    else why='SPX bounced '+(up?'up off ':'down off ')+lvs(s)+'.';
+    if(st.say==='skip'){
+      v='Skip this one';col='#cbd5e1';
+      why+=' Gamma is not negative, and these have not paid for themselves.';
+      rows=need();
+    }else{
+      v=both?'Buy both sides, paper only':up?'Buy the call side only':'Buy the put side only';
+      col=both?'#c4b5fd':up?'#4ade80':'#fca5a5';
+      const tg=s.paper?[s.paper.up,s.paper.dn]:[null,null];
+      rows=row('Buy',leg?leg.map(spread).join('<br>')+'<br>Start at the midpoint':'No spread near $35 was quoted')+
+        row(both?'Targets':'First target',both
+          ?(tg[0]?fmt(tg[0],0)+' above':'no wall above')+', '+(tg[1]?fmt(tg[1],0)+' below':'no wall below')
+          :(up?tg[0]:tg[1])?fmt(up?tg[0]:tg[1],0)+', the '+(up?'call':'put')+' wall':'No wall ahead yet. Use the stall.')+
+        row('Good until',wbHM(s.m+SIG.life)+', then wait for the next one')+
+        row('Gamma',p.reg?p.reg.charAt(0)+p.reg.slice(1).toLowerCase():'--');
+    }
+  }
+  /* the exit check, on the paper trade the last instruction implied */
+  const tdr=wbTrade(SIG,T,p.t);
+  let ex='<div class="wbh">Exit check</div>';
+  if(!tdr)ex+='<div class="lnnone">No paper trade yet today.</div>';
+  else{
+    const c=tdr.s.paper.cost, val=tdr.x?tdr.x[1]:null, pl=val==null?null:val-c;
+    const nameT=tdr.s.say==='both'?'Both sides':tdr.s.say==='calls'?'Call side':'Put side';
+    ex+='<div class="wbw">'+nameT+' from '+wbHM(tdr.s.m)+': paid '+wbUsd(c)+
+      (val==null?', waiting for the next quote.'
+        :', '+(tdr.over?'sold for ':'worth ')+wbUsd(val)+' (<b class="'+(pl>=0?'pos':'neg')+'">'+
+         (pl>=0?'+':'')+wbUsd(pl)+'</b>)'+(tdr.over?' at '+tdr.x[0]:'')+'.')+'</div>';
+    if(tdr.x){
+      const yes=function(q,a,b){return '<span style="color:'+(q?'#4ade80':'#aab4c4')+'">'+(q?a:b)+'</span>';};
+      ex+=row('Up $30',yes(pl>=0.2999,'Yes','Not yet'))+
+        row('Next wall',yes(tdr.x[2],'Reached','Not reached'))+
+        row('Stall candle',yes(tdr.x[3],'Yes','No'))+
+        row('So',tdr.over?'Rule said sell at '+tdr.x[0]+': '+(tdr.why==='wall'?'next wall reached':'momentum stalled')
+          :pl>=0.2999?'Let it run until the wall or a stall':T>=SIG.close-10?'Ran to the close':'Hold. The exit rules start at +$30');
+    }
+  }
+  if(WB_PUBLIC){
+    v=v.replace('Buy the call side only','Paper signal: call side')
+       .replace('Buy the put side only','Paper signal: put side')
+       .replace('Buy both sides, paper only','Paper signal: both sides')
+       .replace('Skip this one','No paper trade');
+    rows=rows.replace('<span>Buy</span>','<span>Paper trade</span>').replace('<br>Start at the midpoint','');
+    ex=ex.replace('Rule said sell at','Paper trade closed at');
+  }
+  el.innerHTML='<div class="wbx"><div><div class="wbv" style="color:'+col+'">'+v+'</div><div class="wbw">'+why+'</div>'+
+    rows+'</div><div>'+ex+'</div></div>';
+  if(rec){
+    const R=SIG.record||{rows:{}}, r=R.rows||{};
+    const line=function(k,a,b){const q=r[k]||{};return '<tr><td>'+a+'</td><td>'+b+'</td><td>'+(q.n||0)+'</td><td>'+
+      wbAvg(q.mid)+'</td><td>'+wbAvg(q.half)+'</td></tr>';};
+    rec.innerHTML='<table class="wbt"><tr><th>When</th><th>The box says</th><th>Times</th><th>Average, midpoint fill</th><th>Average, halfway to ask</th></tr>'+
+      line('break','Two closes past a level','Calls only, or puts only')+
+      line('both','Bounce, negative gamma','Both sides, paper only')+
+      line('skip','Bounce, other gamma','Skip (what one side would have made)')+
+      '</table><div class="dim" style="font-size:11px;margin-top:8px">'+(R.days||0)+' sessions, '+(R.from||'--')+' to '+(R.to||'--')+
+      '. Paper results per contract, before commissions. Today is added after the close.</div>';
+  }
+}
+
 /* ---- Trend Matrix scorecard -------------------------------------------
    Built offline by research/tmat_scorecard.py over the archive, because it
    needs net DEX rebuilt per cycle from the chain and that is far too slow
@@ -7016,7 +7208,7 @@ function render(){
   $('#stamp').textContent=d.date+' '+p.t+' CT'+(d.partial?' \u00b7 SESSION RUNNING':'');
   $('#tolive').textContent=d.partial?'Jump to latest':'Jump to close';
   $('#tlab').textContent=p.t;
-  drawEdgeSwitch();drawMain();drawVol();drawBands();drawGauges();drawHeat();drawOIHeat();drawWallRuns();drawGrid();drawVOI();drawStren();drawToday();drawFlowBias();
+  drawEdgeSwitch();drawMain();drawVol();drawWait();drawBands();drawGauges();drawHeat();drawOIHeat();drawWallRuns();drawGrid();drawVOI();drawStren();drawToday();drawFlowBias();
   drawTmat();drawRegime();drawRgRow();drawRgVr();drawTmStrip();drawBots();
   drawTChips();drawGSay();drawEM();
   drawPTiles();drawOIDte();drawThresh();drawPnlChip();
@@ -7392,6 +7584,11 @@ Promise.resolve(__PAYLOAD__).then(function(a){
   nwtvRender();
   loadNews();setInterval(loadNews,60000);
   loadWW();setInterval(loadWW,60000);
+  /* The box also redraws on a timer so its own "data is old" warning can
+     fire when nothing else on the page is moving. */
+  loadSignals();setInterval(drawWait,15000);
+  /* Its own refetch too, so a page can never sit on an old copy. ~29 KB. */
+  setInterval(loadSignals,60000);
   /* Once. It is a backfill over the archive, rebuilt by hand when you run
      research/tmat_scorecard.py, so there is nothing to poll for. */
   loadTMSC();
