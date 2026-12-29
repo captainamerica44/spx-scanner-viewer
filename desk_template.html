@@ -729,6 +729,40 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
 .rcvheads .sc{display:inline-block;width:52px;font-family:ui-monospace,Consolas,monospace;font-weight:700}
 .rcvrules{font-size:12px;color:#9aa5b5;line-height:1.6;padding-left:18px}
 @media(max-width:760px){#p-recov .c6{grid-column:span 12}.rcvg{flex-basis:100%}}
+/* countdown card and Calendar tab (extract_calendar.py) */
+.calcard{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:space-between;
+ background:#0f1420;border:1px solid #1b2230;border-radius:12px;padding:12px 19px;margin-bottom:12px}
+.calcard.hot{border-color:#f87171;background:#1c1115}
+.calcard .k{font-size:10px;letter-spacing:.14em;color:#6b7687;font-weight:700;text-transform:uppercase}
+.calcard .n{font-size:17px;font-weight:650;color:#e8edf5}
+.calcard .w{font-size:12px;color:#9aa5b5}
+.calcard .cdn{font-size:25px;font-weight:650;color:#fbbf24;white-space:nowrap}
+.calcard .cdn.hi{color:#f87171}
+.calcard .then{flex-basis:100%;border-top:1px solid #1b2230;padding-top:7px;font-size:11px;color:#8a94a4}
+.calcard .bad{color:#fbbf24}
+/* the AI read on a report (import_reports.py) */
+.rpt{background:#0f1420;border:1px solid #1b2230;border-left:4px solid #6b7687;border-radius:0 12px 12px 0;
+ padding:13px 19px;margin-bottom:12px;font-size:13px;line-height:1.55;color:#c3ccd8}
+.rpt.up{border-left-color:#4ade80}.rpt.down{border-left-color:#f87171}.rpt.flat{border-left-color:#fbbf24}
+.rpt .rh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:space-between}
+.rpt .rt{font-size:15px;font-weight:650;color:#e8edf5}
+.rpt .rs{font-size:11px;color:#8a94a4}
+.rpt ul{margin:6px 0;padding-left:18px}
+.rpt b{color:#e8edf5}
+.rpt .rf{font-size:11px;color:#8a94a4;margin-top:6px}
+.rpt a{color:#93c5fd}
+.rpt summary{cursor:pointer}
+.calg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.cald{background:#0b0e15;border:1px solid #1b2230;border-radius:9px;padding:9px;min-height:132px}
+.cald.today{border-color:#60a5fa}.cald.shut{background:#141a26}
+.cald .dh{font-size:12px;font-weight:650;color:#9aa5b5;margin-bottom:6px}
+.cale{font-size:12px;line-height:1.4;padding:4px 7px;border-left:3px solid #55606f;margin-bottom:5px;color:#b4bdca}
+.cale.hi{border-left-color:#f87171;background:#2a1418;color:#fecaca}
+.cale.md{border-left-color:#fbbf24;background:#241d0e;color:#fde68a}
+.cale.past{opacity:.45}
+.cale .tm{font-family:ui-monospace,Consolas,monospace;font-size:11px}
+.callater{font-size:12px;color:#9aa5b5;line-height:1.7}
+@media(max-width:760px){.calg{grid-template-columns:1fr}.cald{min-height:0}}
 .rcvsec{font-size:13px;letter-spacing:.1em;color:#8b95a7;font-weight:700;margin:22px 2px 10px}
   /* No server here, so nothing can rebuild a past session. The page
      hides the picker itself when /days 404s, but hide it in the stylesheet
@@ -776,10 +810,13 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
   <button class="tab" data-p="grid">Premium Grid</button>
   <button class="tab" data-p="desk">Strategy Desk</button>
   <button class="tab" data-p="news">News</button>
+  <button class="tab" data-p="cal" id="caltab" style="display:none">Calendar</button>
   <button class="tab" data-p="recov">Recovery</button>
 </div>
 
 <div class="page on" id="p-market">
+  <div class="calcard" id="calcard" style="display:none"></div>
+  <div id="rptnow"></div>
   <div class="scrub">
     <span class="lab">Replay</span>
     <select id="daypick" title="Which session to show"></select>
@@ -1095,6 +1132,24 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
         rows into false findings.</div>
       <div id="tmscore_card"></div>
     </div>
+  </div>
+</div>
+
+<div class="page" id="p-cal">
+  <div class="card"><h2>Next 2 weeks <span class="sub" id="calsub"></span></h2>
+    <div id="calgrid"></div>
+    <div class="callater" id="calkey"><span style="color:#f87171">Red</span> CPI, Fed decision, jobs, Mag 7 earnings
+      &middot; <span style="color:#fbbf24">Yellow</span> medium &middot; Gray minor &middot; est. = not confirmed yet
+      &middot; all times Central</div>
+  </div>
+  <div class="card" style="margin-top:12px"><h2>After that <span class="sub">red events in the following 6 weeks</span></h2>
+    <div class="callater" id="callater"></div>
+    <div class="callater" id="calnote" style="color:#fbbf24"></div>
+  </div>
+  <div class="card" style="display:none"><h2>AI reads on past reports <span class="sub" id="rptscore"></span></h2>
+    <div class="callater" style="margin-bottom:8px">Information only, no bot uses it. Each call is graded after the close on SPY's move
+      from the minute the call was written (or the open). Flat = within 0.15% for afternoon reports, 0.25% for morning ones.</div>
+    <div id="rptlist"></div>
   </div>
 </div>
 
@@ -7187,6 +7242,155 @@ function loadWW(){
     .catch(function(){ drawWW(); });
 }
 
+/* ---- countdown card and Calendar tab (extract_calendar.py) ----
+   Everything is worked out from Central time, whatever clock the PC is on.
+   No calendar.json (the public viewer, the offline bundle) leaves both the
+   card and the tab hidden. */
+let CAL={"events":[{"d":"2026-12-23","t":"07:30","k":"PCE","l":"PCE inflation","v":"md","est":false},{"d":"2026-12-24","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2026-12-30","t":"08:45","k":"CHI_PMI","l":"Chicago PMI","v":"lo","est":false},{"d":"2026-12-30","t":"13:00","k":"MINUTES","l":"Fed meeting minutes","v":"md","est":false},{"d":"2026-12-31","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-01-05","t":"09:00","k":"ISM_MFG","l":"ISM manufacturing","v":"md","est":false},{"d":"2027-01-05","t":"09:00","k":"JOLTS","l":"JOLTS job openings","v":"md","est":false},{"d":"2027-01-07","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-01-07","t":"09:00","k":"ISM_SVC","l":"ISM services","v":"md","est":false},{"d":"2027-01-08","t":"07:30","k":"NFP","l":"Jobs report (NFP + unemployment)","v":"hi","est":false},{"d":"2027-01-13","t":"07:30","k":"CPI","l":"CPI inflation","v":"hi","est":false},{"d":"2027-01-14","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-01-14","t":"07:30","k":"PPI","l":"PPI inflation","v":"md","est":false},{"d":"2027-01-15","t":"07:30","k":"RETAIL","l":"Retail sales","v":"md","est":false},{"d":"2027-01-21","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-01-27","t":"13:00","k":"FOMC","l":"Fed rate decision","v":"hi","est":false},{"d":"2027-01-27","t":"15:00","k":"EARN","s":"META","l":"META earnings","v":"hi","when":"after close","est":true},{"d":"2027-01-27","t":"15:00","k":"EARN","s":"MSFT","l":"MSFT earnings","v":"hi","when":"after close","est":true},{"d":"2027-01-27","t":"15:00","k":"EARN","s":"TSLA","l":"TSLA earnings","v":"hi","when":"after close","est":true},{"d":"2027-01-28","t":"07:30","k":"GDP","l":"GDP","v":"md","est":false},{"d":"2027-01-28","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-01-28","t":"07:30","k":"PCE","l":"PCE inflation","v":"md","est":false},{"d":"2027-01-28","t":"15:00","k":"EARN","s":"AAPL","l":"AAPL earnings","v":"hi","when":"after close","est":true},{"d":"2027-01-29","t":"08:45","k":"CHI_PMI","l":"Chicago PMI","v":"lo","est":true},{"d":"2027-02-01","t":"09:00","k":"ISM_MFG","l":"ISM manufacturing","v":"md","est":false},{"d":"2027-02-02","t":"09:00","k":"JOLTS","l":"JOLTS job openings","v":"md","est":false},{"d":"2027-02-03","t":"09:00","k":"ISM_SVC","l":"ISM services","v":"md","est":false},{"d":"2027-02-03","t":"15:00","k":"EARN","s":"GOOGL","l":"GOOGL earnings","v":"hi","when":"after close","est":true},{"d":"2027-02-04","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-02-04","t":"15:00","k":"EARN","s":"AMZN","l":"AMZN earnings","v":"hi","when":"after close","est":true},{"d":"2027-02-05","t":"07:30","k":"NFP","l":"Jobs report (NFP + unemployment)","v":"hi","est":false},{"d":"2027-02-11","t":"07:30","k":"CPI","l":"CPI inflation","v":"hi","est":false},{"d":"2027-02-11","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-02-12","t":"07:30","k":"PPI","l":"PPI inflation","v":"md","est":false},{"d":"2027-02-17","t":"07:30","k":"RETAIL","l":"Retail sales","v":"md","est":false},{"d":"2027-02-17","t":"13:00","k":"MINUTES","l":"Fed meeting minutes","v":"md","est":false},{"d":"2027-02-18","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-02-24","t":"15:00","k":"EARN","s":"NVDA","l":"NVDA earnings","v":"hi","when":"after close","est":true},{"d":"2027-02-25","t":"07:30","k":"GDP","l":"GDP","v":"md","est":false},{"d":"2027-02-25","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-02-25","t":"07:30","k":"PCE","l":"PCE inflation","v":"md","est":false},{"d":"2027-02-26","t":"08:45","k":"CHI_PMI","l":"Chicago PMI","v":"lo","est":true},{"d":"2027-03-01","t":"09:00","k":"ISM_MFG","l":"ISM manufacturing","v":"md","est":false},{"d":"2027-03-03","t":"09:00","k":"ISM_SVC","l":"ISM services","v":"md","est":false},{"d":"2027-03-04","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-03-05","t":"07:30","k":"NFP","l":"Jobs report (NFP + unemployment)","v":"hi","est":false},{"d":"2027-03-09","t":"09:00","k":"JOLTS","l":"JOLTS job openings","v":"md","est":false},{"d":"2027-03-10","t":"07:30","k":"CPI","l":"CPI inflation","v":"hi","est":false},{"d":"2027-03-11","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-03-12","t":"07:30","k":"PPI","l":"PPI inflation","v":"md","est":false},{"d":"2027-03-16","t":"07:30","k":"RETAIL","l":"Retail sales","v":"md","est":false},{"d":"2027-03-17","t":"13:00","k":"FOMC","l":"Fed rate decision","v":"hi","est":false},{"d":"2027-03-18","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-03-25","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-03-30","t":"09:00","k":"JOLTS","l":"JOLTS job openings","v":"md","est":false},{"d":"2027-03-31","t":"07:30","k":"GDP","l":"GDP","v":"md","est":false},{"d":"2027-03-31","t":"07:30","k":"PCE","l":"PCE inflation","v":"md","est":false},{"d":"2027-03-31","t":"08:45","k":"CHI_PMI","l":"Chicago PMI","v":"lo","est":true},{"d":"2027-04-01","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-04-01","t":"09:00","k":"ISM_MFG","l":"ISM manufacturing","v":"md","est":false},{"d":"2027-04-02","t":"07:30","k":"NFP","l":"Jobs report (NFP + unemployment)","v":"hi","est":false},{"d":"2027-04-05","t":"09:00","k":"ISM_SVC","l":"ISM services","v":"md","est":false},{"d":"2027-04-07","t":"13:00","k":"MINUTES","l":"Fed meeting minutes","v":"md","est":false},{"d":"2027-04-08","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-04-13","t":"07:30","k":"CPI","l":"CPI inflation","v":"hi","est":false},{"d":"2027-04-14","t":"07:30","k":"PPI","l":"PPI inflation","v":"md","est":false},{"d":"2027-04-15","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-04-16","t":"07:30","k":"RETAIL","l":"Retail sales","v":"md","est":false},{"d":"2027-04-22","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-04-28","t":"13:00","k":"FOMC","l":"Fed rate decision","v":"hi","est":false},{"d":"2027-04-29","t":"07:30","k":"GDP","l":"GDP","v":"md","est":false},{"d":"2027-04-29","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-04-29","t":"07:30","k":"PCE","l":"PCE inflation","v":"md","est":false},{"d":"2027-04-30","t":"08:45","k":"CHI_PMI","l":"Chicago PMI","v":"lo","est":true},{"d":"2027-05-03","t":"09:00","k":"ISM_MFG","l":"ISM manufacturing","v":"md","est":false},{"d":"2027-05-04","t":"09:00","k":"JOLTS","l":"JOLTS job openings","v":"md","est":false},{"d":"2027-05-05","t":"09:00","k":"ISM_SVC","l":"ISM services","v":"md","est":false},{"d":"2027-05-06","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-05-07","t":"07:30","k":"NFP","l":"Jobs report (NFP + unemployment)","v":"hi","est":false},{"d":"2027-05-12","t":"07:30","k":"CPI","l":"CPI inflation","v":"hi","est":false},{"d":"2027-05-13","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-05-13","t":"07:30","k":"PPI","l":"PPI inflation","v":"md","est":false},{"d":"2027-05-14","t":"07:30","k":"RETAIL","l":"Retail sales","v":"md","est":false},{"d":"2027-05-19","t":"13:00","k":"MINUTES","l":"Fed meeting minutes","v":"md","est":false},{"d":"2027-05-20","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-05-27","t":"07:30","k":"GDP","l":"GDP","v":"md","est":false},{"d":"2027-05-27","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-05-27","t":"07:30","k":"PCE","l":"PCE inflation","v":"md","est":false},{"d":"2027-05-28","t":"08:45","k":"CHI_PMI","l":"Chicago PMI","v":"lo","est":true},{"d":"2027-06-01","t":"09:00","k":"ISM_MFG","l":"ISM manufacturing","v":"md","est":false},{"d":"2027-06-02","t":"09:00","k":"JOLTS","l":"JOLTS job openings","v":"md","est":false},{"d":"2027-06-03","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-06-03","t":"09:00","k":"ISM_SVC","l":"ISM services","v":"md","est":false},{"d":"2027-06-04","t":"07:30","k":"NFP","l":"Jobs report (NFP + unemployment)","v":"hi","est":false},{"d":"2027-06-09","t":"13:00","k":"FOMC","l":"Fed rate decision","v":"hi","est":false},{"d":"2027-06-10","t":"07:30","k":"CPI","l":"CPI inflation","v":"hi","est":false},{"d":"2027-06-10","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-06-11","t":"07:30","k":"PPI","l":"PPI inflation","v":"md","est":false},{"d":"2027-06-16","t":"07:30","k":"RETAIL","l":"Retail sales","v":"md","est":false},{"d":"2027-06-17","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-06-24","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-06-25","t":"07:30","k":"GDP","l":"GDP","v":"md","est":false},{"d":"2027-06-25","t":"07:30","k":"PCE","l":"PCE inflation","v":"md","est":false},{"d":"2027-06-29","t":"09:00","k":"JOLTS","l":"JOLTS job openings","v":"md","est":false},{"d":"2027-06-30","t":"08:45","k":"CHI_PMI","l":"Chicago PMI","v":"lo","est":true},{"d":"2027-06-30","t":"13:00","k":"MINUTES","l":"Fed meeting minutes","v":"md","est":false},{"d":"2027-07-01","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-07-01","t":"09:00","k":"ISM_MFG","l":"ISM manufacturing","v":"md","est":false},{"d":"2027-07-02","t":"07:30","k":"NFP","l":"Jobs report (NFP + unemployment)","v":"hi","est":false},{"d":"2027-07-06","t":"09:00","k":"ISM_SVC","l":"ISM services","v":"md","est":false},{"d":"2027-07-08","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-07-14","t":"07:30","k":"CPI","l":"CPI inflation","v":"hi","est":false},{"d":"2027-07-15","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-07-15","t":"07:30","k":"PPI","l":"PPI inflation","v":"md","est":false},{"d":"2027-07-16","t":"07:30","k":"RETAIL","l":"Retail sales","v":"md","est":false},{"d":"2027-07-22","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-07-28","t":"13:00","k":"FOMC","l":"Fed rate decision","v":"hi","est":false},{"d":"2027-07-29","t":"07:30","k":"GDP","l":"GDP","v":"md","est":false},{"d":"2027-07-29","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-07-29","t":"07:30","k":"PCE","l":"PCE inflation","v":"md","est":false},{"d":"2027-07-30","t":"08:45","k":"CHI_PMI","l":"Chicago PMI","v":"lo","est":true},{"d":"2027-08-02","t":"09:00","k":"ISM_MFG","l":"ISM manufacturing","v":"md","est":false},{"d":"2027-08-03","t":"09:00","k":"JOLTS","l":"JOLTS job openings","v":"md","est":false},{"d":"2027-08-04","t":"09:00","k":"ISM_SVC","l":"ISM services","v":"md","est":false},{"d":"2027-08-05","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-08-06","t":"07:30","k":"NFP","l":"Jobs report (NFP + unemployment)","v":"hi","est":false},{"d":"2027-08-10","t":"07:30","k":"PPI","l":"PPI inflation","v":"md","est":false},{"d":"2027-08-11","t":"07:30","k":"CPI","l":"CPI inflation","v":"hi","est":false},{"d":"2027-08-12","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-08-16","t":"07:30","k":"RETAIL","l":"Retail sales","v":"md","est":false},{"d":"2027-08-18","t":"13:00","k":"MINUTES","l":"Fed meeting minutes","v":"md","est":false},{"d":"2027-08-19","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-08-25","t":"07:30","k":"GDP","l":"GDP","v":"md","est":false},{"d":"2027-08-25","t":"07:30","k":"PCE","l":"PCE inflation","v":"md","est":false},{"d":"2027-08-26","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-08-31","t":"08:45","k":"CHI_PMI","l":"Chicago PMI","v":"lo","est":true},{"d":"2027-08-31","t":"09:00","k":"JOLTS","l":"JOLTS job openings","v":"md","est":false},{"d":"2027-09-01","t":"09:00","k":"ISM_MFG","l":"ISM manufacturing","v":"md","est":false},{"d":"2027-09-02","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-09-03","t":"07:30","k":"NFP","l":"Jobs report (NFP + unemployment)","v":"hi","est":false},{"d":"2027-09-03","t":"09:00","k":"ISM_SVC","l":"ISM services","v":"md","est":false},{"d":"2027-09-09","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-09-10","t":"07:30","k":"PPI","l":"PPI inflation","v":"md","est":false},{"d":"2027-09-14","t":"07:30","k":"CPI","l":"CPI inflation","v":"hi","est":false},{"d":"2027-09-15","t":"13:00","k":"FOMC","l":"Fed rate decision","v":"hi","est":false},{"d":"2027-09-16","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-09-16","t":"07:30","k":"RETAIL","l":"Retail sales","v":"md","est":false},{"d":"2027-09-23","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-09-30","t":"07:30","k":"GDP","l":"GDP","v":"md","est":false},{"d":"2027-09-30","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-09-30","t":"07:30","k":"PCE","l":"PCE inflation","v":"md","est":false},{"d":"2027-09-30","t":"08:45","k":"CHI_PMI","l":"Chicago PMI","v":"lo","est":true},{"d":"2027-10-01","t":"09:00","k":"ISM_MFG","l":"ISM manufacturing","v":"md","est":false},{"d":"2027-10-05","t":"09:00","k":"ISM_SVC","l":"ISM services","v":"md","est":false},{"d":"2027-10-05","t":"09:00","k":"JOLTS","l":"JOLTS job openings","v":"md","est":false},{"d":"2027-10-06","t":"13:00","k":"MINUTES","l":"Fed meeting minutes","v":"md","est":false},{"d":"2027-10-07","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-10-08","t":"07:30","k":"NFP","l":"Jobs report (NFP + unemployment)","v":"hi","est":false},{"d":"2027-10-14","t":"07:30","k":"CPI","l":"CPI inflation","v":"hi","est":false},{"d":"2027-10-14","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-10-15","t":"07:30","k":"PPI","l":"PPI inflation","v":"md","est":false},{"d":"2027-10-15","t":"07:30","k":"RETAIL","l":"Retail sales","v":"md","est":false},{"d":"2027-10-21","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-10-28","t":"07:30","k":"GDP","l":"GDP","v":"md","est":false},{"d":"2027-10-28","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-10-28","t":"07:30","k":"PCE","l":"PCE inflation","v":"md","est":false},{"d":"2027-10-29","t":"08:45","k":"CHI_PMI","l":"Chicago PMI","v":"lo","est":true},{"d":"2027-11-01","t":"09:00","k":"ISM_MFG","l":"ISM manufacturing","v":"md","est":false},{"d":"2027-11-02","t":"09:00","k":"JOLTS","l":"JOLTS job openings","v":"md","est":false},{"d":"2027-11-03","t":"09:00","k":"ISM_SVC","l":"ISM services","v":"md","est":false},{"d":"2027-11-04","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-11-05","t":"07:30","k":"NFP","l":"Jobs report (NFP + unemployment)","v":"hi","est":false},{"d":"2027-11-10","t":"07:30","k":"CPI","l":"CPI inflation","v":"hi","est":false},{"d":"2027-11-11","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-11-12","t":"07:30","k":"PPI","l":"PPI inflation","v":"md","est":false},{"d":"2027-11-16","t":"07:30","k":"RETAIL","l":"Retail sales","v":"md","est":false},{"d":"2027-11-17","t":"13:00","k":"FOMC","l":"Fed rate decision","v":"hi","est":false},{"d":"2027-11-18","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-11-24","t":"07:30","k":"GDP","l":"GDP","v":"md","est":false},{"d":"2027-11-24","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-11-24","t":"07:30","k":"PCE","l":"PCE inflation","v":"md","est":false},{"d":"2027-11-30","t":"08:45","k":"CHI_PMI","l":"Chicago PMI","v":"lo","est":true},{"d":"2027-12-01","t":"09:00","k":"ISM_MFG","l":"ISM manufacturing","v":"md","est":false},{"d":"2027-12-01","t":"09:00","k":"JOLTS","l":"JOLTS job openings","v":"md","est":false},{"d":"2027-12-02","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-12-03","t":"07:30","k":"NFP","l":"Jobs report (NFP + unemployment)","v":"hi","est":false},{"d":"2027-12-03","t":"09:00","k":"ISM_SVC","l":"ISM services","v":"md","est":false},{"d":"2027-12-08","t":"13:00","k":"MINUTES","l":"Fed meeting minutes","v":"md","est":false},{"d":"2027-12-09","t":"07:30","k":"CLAIMS","l":"Jobless claims","v":"md","est":false},{"d":"2027-12-10","t":"07:30","k":"CPI","l":"CPI inflation","v":"hi","est":false},{"d":"2027-12-15","t":"07:30","k":"PPI","l":"PPI inflation","v":"md","est":false},{"d":"2027-12-15","t":"07:30","k":"RETAIL","l":"Retail sales","v":"md","est":false},{"d":"2027-12-22","t":"07:30","k":"GDP","l":"GDP","v":"md","est":false},{"d":"2027-12-22","t":"07:30","k":"PCE","l":"PCE inflation","v":"md","est":false},{"d":"2027-12-31","t":"08:45","k":"CHI_PMI","l":"Chicago PMI","v":"lo","est":true}],"closed":["2026-12-25","2027-01-01","2027-01-18","2027-02-15","2027-03-26","2027-05-31","2027-06-18","2027-07-05","2027-09-06","2027-11-25","2027-12-24","2028-01-17","2028-02-21","2028-04-14","2028-05-29","2028-06-19","2028-07-04","2028-09-04","2028-11-23","2028-12-25"],"early":["2026-12-24","2027-11-26","2028-07-03","2028-11-24"],"through":"2027-12-03","no_next":[]};
+function calNow(){
+  const p={};
+  new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hourCycle:'h23',
+    year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',
+    second:'2-digit'}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value;});
+  return {d:p.year+'-'+p.month+'-'+p.day,
+          ms:Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second)};
+}
+/* Central wall-clock time as a plain number. Good to compare with calNow().ms */
+function calMs(e){return Date.parse(e.d+'T'+e.t+':00Z');}
+function calAdd(d,n){return new Date(Date.parse(d+'T00:00:00Z')+n*864e5).toISOString().slice(0,10);}
+function calDay(d,long){return new Date(d+'T00:00:00Z').toLocaleDateString('en-US',
+  long?{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'}
+      :{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'});}
+function calTime(t){const h=+t.slice(0,2);
+  return ((h+11)%12+1)+t.slice(2)+(h<12?' AM':' PM');}
+/* TSLA + MSFT + META on one evening is one line, not three */
+function calGroup(ev){
+  const o=[],earn={};
+  ev.forEach(function(e){
+    if(e.k!=='EARN'){o.push(e);return;}
+    const key=e.d+e.t+(e.est?1:0);
+    if(earn[key]){earn[key].syms.push(e.s);
+      earn[key].l=earn[key].syms.join(', ')+' earnings';return;}
+    earn[key]=Object.assign({},e,{syms:[e.s]});o.push(earn[key]);
+  });
+  return o;
+}
+function calWhen(e){return calDay(e.d,1)+', '+(e.when||calTime(e.t)+' CT')+(e.est?' (est.)':'');}
+function drawCal(){
+  const card=$('#calcard'),tab=$('#caltab');
+  if(!CAL||!CAL.events){card.style.display='none';tab.style.display='none';return;}
+  card.style.display='';tab.style.display='';
+  const now=calNow(),ev=calGroup(CAL.events),shut=new Set(CAL.closed||[]),
+        early=new Set(CAL.early||[]);
+  /* the card: next red or yellow report, plus anything out the same minute */
+  const up=ev.filter(function(e){return e.v!=='lo'&&calMs(e)>now.ms;});
+  const hot=ev.some(function(e){return e.v==='hi'&&e.d===now.d;});
+  card.classList.toggle('hot',hot);
+  const left=Math.round((Date.parse(CAL.through+'T00:00:00Z')-Date.parse(now.d+'T00:00:00Z'))/864e5);
+  const low=!(left>=30)?'<div class="then bad">CPI and jobs dates run out '+esc(CAL.through||'now')+
+    '.</div>':'';
+  if(up.length){
+    const same=up.filter(function(e){return calMs(e)===calMs(up[0]);}),
+          hi=same.some(function(e){return e.v==='hi';}),
+          m=Math.ceil((calMs(up[0])-now.ms)/60000),d=Math.floor(m/1440),
+          h=Math.floor(m%1440/60),z=function(n){return String(n).padStart(2,'0');};
+    const rest=up.slice(same.length),show=rest.slice(0,1);
+    rest.filter(function(e){return e.v==='hi'&&show.indexOf(e)<0;}).slice(0,2)
+      .forEach(function(e){show.push(e);});
+    card.innerHTML='<div><div class="k">Next big report'+(hot?' &middot; event day today':'')+'</div>'+
+      '<div class="n">'+same.map(function(e){return esc(e.l);}).join(' + ')+'</div>'+
+      '<div class="w">'+esc(calWhen(up[0]))+'</div></div>'+
+      '<div class="cdn mono'+(hi?' hi':'')+'">'+(d?d+'d ':'')+z(h)+'h '+z(m%60)+'m</div>'+
+      (show.length?'<div class="then">Then: '+show.map(function(e){
+        return esc(e.l)+' '+esc(calDay(e.d,1))+(e.est?' (est.)':'');}).join(' &middot; ')+'</div>':'')+low;
+  }else card.innerHTML='<div class="n">No upcoming reports on file</div>'+low;
+
+  /* the tab: this week and next while today is a weekday, else the next two */
+  const wd=new Date(now.d+'T00:00:00Z').getUTCDay();
+  let d=wd===6?calAdd(now.d,2):wd===0?calAdd(now.d,1):now.d;
+  const days=[];
+  while(days.length<10){
+    const w=new Date(d+'T00:00:00Z').getUTCDay();
+    if(w&&w<6)days.push(d);
+    d=calAdd(d,1);
+  }
+  const cell=function(x){
+    const es=ev.filter(function(e){return e.d===x;});
+    return '<div class="cald'+(x===now.d?' today':'')+(shut.has(x)?' shut':'')+'"><div class="dh">'+
+      esc(calDay(x,1))+(x===now.d?' &middot; today':'')+'</div>'+
+      (shut.has(x)?'<div class="cale">Market closed</div>':'')+
+      (early.has(x)?'<div class="cale">Early close 12:00 PM</div>':'')+
+      es.map(function(e){return '<div class="cale '+e.v+(calMs(e)<=now.ms?' past':'')+'"><span class="tm">'+
+        esc(e.when||calTime(e.t))+'</span> '+esc(e.l)+(e.est?' (est.)':'')+'</div>';}).join('')+'</div>';
+  };
+  $('#calgrid').innerHTML='<div class="calg">'+days.slice(0,5).map(cell).join('')+'</div>'+
+    '<div class="calg">'+days.slice(5).map(cell).join('')+'</div>';
+  $('#calsub').textContent=calDay(days[0],1)+' to '+calDay(days[9],1);
+  const lim=calAdd(days[9],42),later=ev.filter(function(e){
+    return e.v==='hi'&&e.d>days[9]&&e.d<=lim;});
+  $('#callater').innerHTML=later.map(function(e){return esc(calWhen(e))+' &middot; '+esc(e.l);})
+    .join('<br>')||'Nothing on file.';
+  $('#calnote').textContent=(CAL.no_next&&CAL.no_next.length)
+    ?'No next earnings date on file for '+CAL.no_next.join(', ')+'.':'';
+}
+/* ---- the AI read on CPI, jobs, Fed decisions and Fed minutes ---- */
+let RPT=null;
+const RPT_KINDS={CPI:1,NFP:1,FOMC:1,MINUTES:1};
+const RPT_CALL={up:'leans up',down:'leans down',flat:'little change expected'};
+function rptHtml(r){
+  const g=r.grade,li=(r.summary||[]).slice(0,5).map(function(x){return '<li>'+esc(x)+'</li>';}).join('');
+  const src=(r.sources||[]).filter(function(x){return x&&/^https:\/\//.test(x.u||'');}).slice(0,5)
+    .map(function(x){return '<a href="'+esc(x.u)+'" target="_blank" rel="noopener">'+esc(x.t||'source')+'</a>';}).join(' &middot; ');
+  const row=function(k,v){return v?'<div><b>'+k+':</b> '+esc(v)+'</div>':'';};
+  return '<div class="rh"><span class="rt">'+(r.test?'TEST &middot; ':'')+esc(r.title)+'</span><span class="rs">AI read '+
+      esc(calDay(r.date,1))+', '+esc(calTime(r.called_ct))+' CT</span></div>'+
+    row('Surprise',r.surprise)+'<ul>'+li+'</ul>'+row('What it means',r.means)+
+    '<div><b>Likely reaction:</b> '+esc(RPT_CALL[r.call]||r.call)+', '+esc(r.confidence||'low')+' confidence. '+esc(r.why||'')+'</div>'+
+    row('Past times',r.history)+
+    '<div><b>What happened:</b> '+(r.test?'not graded, this is a connection test':g?
+      'SPY '+(g.pct>0?'+':'')+g.pct.toFixed(2)+'% from '+esc(calTime(g.from))+' to the close. '+
+      '<span class="'+(g.right?'up':'dn')+'">'+(g.right?'Call was right':'Call was wrong')+'</span>'
+      :'graded after the close')+'</div>'+
+    '<div class="rf">AI opinion, can be wrong. Not a trade signal.'+(src?' Sources: '+src:'')+'</div>';
+}
+function drawRpt(){
+  const box=$('#rptnow'),list=$('#rptlist');
+  if(!CAL||!RPT){box.innerHTML='';list.innerHTML='<div class="dim">No reads yet.</div>';return;}
+  const now=calNow(),all=RPT.reports||[],real=all.filter(function(r){return !r.test;});
+  /* Market page: today's reads, and the last session's until the next one opens */
+  const cut=now.ms-864e5*(new Date(now.d+'T00:00:00Z').getUTCDay()===1?3:1);
+  const show=real.filter(function(r){return r.date===now.d||
+    (now.ms%864e5<510*6e4&&Date.parse(r.date+'T23:59:00Z')>cut);});
+  let h=show.map(function(r){return '<div class="rpt '+esc(r.call)+'">'+rptHtml(r)+'</div>';}).join('');
+  CAL.events.forEach(function(e){
+    if(!RPT_KINDS[e.k]||e.d!==now.d)return;
+    const age=now.ms-calMs(e);
+    if(age<0||real.some(function(r){return r.date===e.d&&r.kind===e.k;}))return;
+    h+='<div class="rpt"><span class="rt">'+esc(e.l)+'</span> <span class="rs">'+(age<45*6e4
+      ?'is out. The AI read usually arrives 10 to 15 minutes after the release.'
+      :'is out. No AI read has arrived'+(RPT.drive===false?' (the Google Drive folder is not reachable on this PC)':'')+'.')+'</span></div>';
+  });
+  if(box.dataset.h!==h){box.innerHTML=h;box.dataset.h=h;}
+  const l=all.map(function(r,i){return '<details class="rpt '+esc(r.call)+'"'+(i?'':' open')+'><summary><b>'+
+      esc(calDay(r.date,1))+'</b> &middot; '+esc(r.title)+(r.grade?' &middot; '+(r.grade.right?'right':'wrong'):'')+'</summary>'+
+      rptHtml(r)+'</details>';}).join('')||'<div class="dim">No reads yet.</div>';
+  if(list.dataset.h!==l){list.innerHTML=l;list.dataset.h=l;}
+  $('#rptscore').textContent=(RPT.graded?RPT.right+' right of '+RPT.graded:'none graded yet')+
+    (RPT.bad&&RPT.bad.length?' · could not read '+RPT.bad.join('; '):'');
+}
+function loadRpt(){
+  return fetch('../data/reports.json',{cache:'no-store'})
+    .then(function(r){ return r.ok?r.json():null; })
+    .then(function(j){ if(j)RPT=j; drawRpt(); })
+    .catch(function(){ drawRpt(); });
+}
+function loadCal(){
+  return fetch('../data/calendar.json',{cache:'no-store'})
+    .then(function(r){ return r.ok?r.json():null; })
+    .then(function(j){ if(j)CAL=j; drawCal(); })
+    .catch(function(){ drawCal(); });
+}
+
 /* One request, outside the main bundle, and it refreshes on the same beat
    as the server's own poll. */
 function loadNews(){
@@ -7584,6 +7788,8 @@ Promise.resolve(__PAYLOAD__).then(function(a){
   nwtvRender();
   loadNews();setInterval(loadNews,60000);
   loadWW();setInterval(loadWW,60000);
+  loadCal().then(loadRpt);setInterval(loadCal,600000);setInterval(drawCal,15000);
+  setInterval(loadRpt,60000);
   /* The box also redraws on a timer so its own "data is old" warning can
      fire when nothing else on the page is moving. */
   loadSignals();setInterval(drawWait,15000);
