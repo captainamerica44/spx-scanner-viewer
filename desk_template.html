@@ -58,6 +58,21 @@ select:hover,button:hover{border-color:#36425a}
 .bgvl{font-family:ui-monospace,SFMono-Regular,monospace;font-weight:700;color:#e8edf5;white-space:nowrap}
 .bgtag{font-size:9px;color:#8a94a4;font-weight:400;margin-left:7px}
 .bghd{font-size:10px;color:#8a94a4;margin:11px 2px 0;letter-spacing:.04em}
+.emw{height:80px}
+.emz{position:absolute;top:20px;height:30px;background:rgba(148,163,184,.09)}
+.emk{position:absolute;top:17px;width:2px;height:36px;margin-left:-1px}
+.eml{position:absolute;top:55px;font-size:10px;line-height:1.25;color:#9aa5b5;text-align:center;font-family:ui-monospace,SFMono-Regular,monospace;transform:translateX(-50%);white-space:nowrap}
+.emwk{position:absolute;top:34px;height:2px}
+.emcp{position:absolute;top:29px;width:2px;height:12px;margin-left:-1px}
+.embd{position:absolute;top:27px;height:16px;min-width:2px;border-radius:1px}
+.emoh{font-size:10.5px;color:#9aa5b5;margin:6px 2px 10px}
+.emst{font-size:10px;letter-spacing:0;padding:2px 8px;border-radius:9px;white-space:nowrap;background:#1b2230;color:#9aa5b5}
+.emst1{background:rgba(251,191,36,.15);color:#fbbf24}
+.emst2{background:rgba(248,113,113,.16);color:#f87171}
+.emod{display:grid;grid-template-columns:minmax(0,1fr) 30% 38px;gap:10px;align-items:center;padding:6px 2px;border-top:1px solid #1b2230;font-size:12px;color:#9aa5b5}
+.emod div{height:6px;border-radius:3px;background:#1b2230;overflow:hidden}
+.emod i{display:block;height:100%;background:#60a5fa}
+.emod b{text-align:right;color:#e8edf5;font-family:ui-monospace,SFMono-Regular,monospace}
 .xlab{font-size:9px;color:#5b6676;letter-spacing:.05em;text-transform:uppercase;margin-right:3px}
 .xb[disabled]{opacity:.38;cursor:not-allowed}
 .tmv{font:700 30px ui-sans-serif;margin:2px 0 2px}
@@ -1520,12 +1535,12 @@ function drawMain(){
      strike (or a null flip read as 0) dragged the axis out to 0..spot and the
      candles collapsed to a flat ribbon. Anything outside the range is drawn as
      an edge marker instead. */
-  const dem=d.daily_em, wem=d.weekly_em, sess=d.session;
+  const dem=emDaily(d), wem=emWeekly(d), sess=d.session;
   let ys=[];
   bb.forEach(b=>{ys.push(b.h);ys.push(b.l);});
   if(sess){ys.push(sess.hi);ys.push(sess.lo);}
   if(d.prev_close)ys.push(d.prev_close);
-  if(dem&&dem.center){ys.push(dem.center+dem.price);ys.push(dem.center-dem.price);}
+  if(dem&&dem.center){ys.push(dem.center+dem.sg);ys.push(dem.center-dem.sg);}
   const raw0=Math.min.apply(null,ys), raw1=Math.max.apply(null,ys);
   const pad=(raw1-raw0)*.10||1, YLO=raw0-pad, YHI=raw1+pad;
   const inRange=v=>v!=null&&v>=YLO&&v<=YHI;
@@ -1546,9 +1561,8 @@ function drawMain(){
   }
 
   /* ---- expected-move bands -------------------------------------------------
-     Both are centred on a CLOSE, not on the open: the daily on yesterday's
-     close, the weekly on the prior Friday's. That is what the straddle is
-     actually quoting a move away from. */
+     True sigma, same numbers as the expected-move card: the daily centred on
+     today's open, the weekly on the prior Friday's close. See emDaily(). */
   function band(center,sigma,c1,c2,tag){
     if(center==null||!sigma)return;
     [[2,c2],[1,c1]].forEach(function(z){
@@ -1570,14 +1584,14 @@ function drawMain(){
      in the source (SPX 2026-12-10: vwap 7111.5, u1 7166.4, l1 7056.6 -- 54.9
      either side), so one sigma reproduces both. */
   if(LAYERS.wem&&wem)
-    band(wem.center,wem.price,'rgba(232,121,249,.055)','rgba(232,121,249,.03)',
+    band(wem.center,wem.sg,'rgba(232,121,249,.055)','rgba(232,121,249,.03)',
          'weekly EM'+(wem.src==='est'?' (est.)':''));
   /* On a Thursday the single names have no 0DTE -- their nearest expiry IS
      Friday -- so the daily and weekly bands are the same contract and draw on
      top of each other. Say so rather than letting it look like a bug. */
   const sameExp=!!(dem&&wem&&dem.expiry&&dem.expiry===wem.expiry);
   if(LAYERS.dem&&dem)
-    band(dem.center,dem.price,'rgba(74,222,128,.075)','rgba(234,179,8,.055)',
+    band(dem.center,dem.sg,'rgba(74,222,128,.075)','rgba(234,179,8,.055)',
          sameExp?'daily = weekly EM':'daily EM');
 
   /* ---- horizontal levels --------------------------------------------------- */
@@ -2075,9 +2089,9 @@ function drawMain(){
   const merged=[];
   groups.forEach(function(gp){merged.push([gp[0][1],gp.map(x=>x[3]).join(' + ')]);});
   const near=merged.sort((a,b)=>Math.abs(a[0]-s)-Math.abs(b[0]-s))[0];
-  /* Quote sigma against the band actually drawn -- prior close, not the open
-     anchor -- or the sentence and the shading disagree. */
-  const dc=dem&&dem.center, sig=(dc&&dem.price)?((s-dc)/dem.price):null;
+  /* Points are from yesterday's close; sigma is from the open, because that is
+     the band actually drawn. The sentence names both. */
+  const dc=d.prev_close, sig=(dem&&dem.center&&dem.sg)?((s-dem.center)/dem.sg):null;
   const orNow=d.or15;
   let orTxt='';
   if(orNow&&orNow.complete){
@@ -2089,10 +2103,10 @@ function drawMain(){
           ' bars so far, closes '+orNow.end+'), so there is no break to call yet.';
   }
   $('#says-main').innerHTML=
-    'Price <b>'+fmt(s)+'</b> is '+(s>dc?'above':'below')+' yesterday\u2019s close by <b>'+
-    fmt(Math.abs(s-dc),1)+'</b> pts'+
-    (sig==null?'':', <b>'+(sig>=0?'+':'')+sig.toFixed(2)+
-      '\u03c3</b> of the daily expected move')+
+    'Price <b>'+fmt(s)+'</b> is '+(dc==null?'':(s>dc?'above':'below')+
+      ' yesterday\u2019s close by <b>'+fmt(Math.abs(s-dc),1)+'</b> pts')+
+    (sig==null?'':(dc==null?'':' and ')+'<b>'+(sig>=0?'+':'')+sig.toFixed(2)+
+      '\u03c3</b> from today\u2019s open on the daily expected move')+
     (near?', and the nearest level is the <b>'+near[1].toLowerCase()+'</b> at <b>'+
       fmt(near[0],0)+'</b>, '+fmt(Math.abs(s-near[0]),1)+' pts away':'')+'.'+orTxt+' '+
     (neg?'Gamma is <span class="dn">negative</span>, so dealers hedge <b>with</b> the move \u2014 pushes tend to run.'
@@ -2111,11 +2125,13 @@ function drawMain(){
     ['open anchor',fmt(anc)],
     ['daily EM (straddle @ open)',fmt(dem&&dem.price,2)+
       (dem&&dem.k?'  @ K '+fmt(dem.k,0):'')],
-    ['daily EM band 1\u03c3',dem?fmt(dem.center-dem.price,0)+' \u2013 '+
-      fmt(dem.center+dem.price,0):'--'],
+    ['daily EM band 1\u03c3',dem&&dem.center!=null?fmt(dem.center-dem.sg,0)+' \u2013 '+
+      fmt(dem.center+dem.sg,0):'--'],
     ['weekly EM',wem?fmt(wem.price,2)+'  ('+(wem.src==='real'
       ?'real '+wem.expiry+' straddle':'est. from '+(wem.iv_from||'')+
        ' IV, '+wem.tdays+'d')+')':'--'],
+    ['weekly EM band 1\u03c3',wem&&wem.center!=null?fmt(wem.center-wem.sg,0)+' \u2013 '+
+      fmt(wem.center+wem.sg,0):'--'],
     ['weekly EM centre',wem?fmt(wem.center,0)+'  (close '+(wem.center_date||'')+')':'--'],
     ['opening range 08:30\u201308:45',d.or15
       ?fmt(d.or15.lo,2)+' \u2013 '+fmt(d.or15.hi,2)+'  ('+d.or15.bars+' bars'+
@@ -3201,6 +3217,63 @@ function drawWallGauge(){
   if(say)say.textContent=bits.join(' ');
 }
 
+/* What price did next on past days that stood where today stands: 537 SPX
+   sessions (2024-10-28 to 2026-12-29), real 08:30 straddles, SPY 1-minute
+   path, early closes left out, up and down pooled. Built by
+   research/em_card_odds.py. Key "minutes since the open | |z| bucket";
+   value [days, close inside 1s, back to the open, touch 1s, touch 2s,
+   trade back to 1s, close inside 2s], the last six in percent. These are
+   base rates, NOT a signal: after a first 1-sigma touch it was a coin flip. */
+const EMODDS={"30|0":[326,78,82,30,3,100,98],"30|1":[306,72,63,44,6,100,96],"30|2":[174,60,41,64,12,100,94],"30|3":[73,52,23,88,20,100,88],"30|4":[25,40,16,100,44,76,76],"30|5":[11,46,9,100,55,73,73],"30|6":[7,57,14,100,29,86,100],"30|7":[2,0,0,100,100,0,50],"60|0":[291,82,78,27,4,100,97],"60|1":[354,76,56,39,4,100,98],"60|2":[254,65,35,63,8,100,96],"60|3":[140,51,19,86,13,100,94],"60|4":[84,38,8,100,31,82,84],"60|5":[41,29,5,100,42,63,73],"60|6":[23,30,0,100,64,48,70],"60|7":[9,22,0,100,100,22,56],"120|0":[235,86,75,24,2,100,100],"120|1":[285,81,50,35,3,100,98],"120|2":[227,74,27,53,4,100,98],"120|3":[168,60,17,80,9,100,95],"120|4":[107,47,10,100,16,86,94],"120|5":[55,29,4,100,33,56,89],"120|6":[31,13,3,100,66,29,68],"120|7":[14,7,0,100,100,14,43],"180|0":[201,92,71,14,0,100,100],"180|1":[253,84,43,25,3,100,98],"180|2":[217,77,22,46,3,100,99],"180|3":[161,63,15,76,6,100,98],"180|4":[104,42,6,100,11,82,97],"180|5":[69,26,1,100,25,58,91],"180|6":[47,13,0,100,54,36,79],"180|7":[18,0,0,100,100,11,22],"240|0":[183,92,68,13,0,100,100],"240|1":[239,89,38,19,1,100,99],"240|2":[203,81,17,37,2,100,99],"240|3":[176,67,7,71,2,100,99],"240|4":[115,44,3,100,6,76,96],"240|5":[65,22,0,100,15,46,92],"240|6":[56,12,0,100,48,26,82],"240|7":[20,0,0,100,100,5,30],"300|0":[160,98,61,4,0,100,100],"300|1":[207,95,29,12,0,100,100],"300|2":[196,86,11,28,0,100,100],"300|3":[168,72,3,58,1,100,99],"300|4":[118,40,2,100,4,69,97],"300|5":[81,17,0,100,12,32,91],"300|6":[54,2,0,100,43,9,80],"300|7":[26,0,0,100,100,8,35]};
+const EMZB=[0,.25,.5,.75,1,1.25,1.5,2,1e9],EMTB=[30,60,120,180,240,300,360],EMMIN=30;
+function emOdds(d,t,z,ctr,sg,ndp){
+  const hd=function(a,b){return '<div class="bghd" style="display:flex;justify-content:space-between;padding-bottom:5px"><span>'+
+    a+'</span><span>'+(b||'')+'</span></div>';};
+  const none=function(m){return hd('ODDS FROM HERE')+'<div class="emoh">'+m+'</div>';};
+  if(SYM!=='SPX')return none('Only SPX has been tested, so there are no odds for '+SYM+'.');
+  if(typeof SIG!=='undefined'&&SIG&&SIG.date===d.date&&SIG.close<900)
+    return none('No odds on early-close days. They were left out of the test.');
+  const m=(+t.slice(0,2))*60+(+t.slice(3,5))-510;
+  if(m<30)return none('Odds start at 9:00 CT.');
+  if(m>=360)return none('No odds in the last half hour. They were not tested.');
+  let a=0,b=0;const az=Math.abs(z),s=z>=0?1:-1;
+  while(m>=EMTB[a+1])a++;
+  while(az>=EMZB[b+1])b++;
+  const c=EMODDS[EMTB[a]+'|'+b];
+  if(!c||c[0]<EMMIN)return none('Not enough history: '+(c?c[0]:0)+
+    ' similar days, and it takes '+EMMIN+'.');
+  const f=function(k){return fmt(ctr+s*k*sg,ndp);};
+  const R=az<1?[['Closes inside 1\u03c3',c[1]],['Reaches the nearer 1\u03c3 ('+f(1)+')',c[3]],
+      ['Reaches 2\u03c3 ('+f(2)+')',c[4]],['Gets back to the open ('+f(0)+')',c[2]]]
+    :az<2?[['Closes back inside 1\u03c3',c[1]],['Trades back to 1\u03c3 ('+f(1)+')',c[5]],
+      ['Reaches 2\u03c3 ('+f(2)+')',c[4]],['Gets back to the open ('+f(0)+')',c[2]]]
+    :[['Closes back inside 2\u03c3',c[6]],['Closes back inside 1\u03c3',c[1]],
+      ['Trades back to 1\u03c3 ('+f(1)+')',c[5]],['Gets back to the open ('+f(0)+')',c[2]]];
+  return hd('FROM HERE TO THE CLOSE, ON PAST DAYS',c[0]+' similar days')+
+    R.map(function(q){const v=q[1]<1?'&lt;1%':q[1]>99?'&gt;99%':q[1]+'%';
+      return '<div class="emod"><span>'+q[0]+'</span><div><i style="width:'+q[1]+
+        '%"></i></div><b>'+v+'</b></div>';}).join('');
+}
+
+/* The ONE definition of both bands. The chart, its sentence, the levels list
+   and the card all read these, so they cannot disagree. `price` is the raw
+   straddle, `sg` one true sigma.
+   Daily: centred on the open the straddle was quoted at (first bar's open if
+   missing), priced from the scanner's logged opening straddle. The archive's
+   first cycle can be a junk quote -- 47.20 against 33.15 on 2026-12-28 -- so
+   it is the fallback only. Weekly: centred on the prior Friday's close. */
+function emDaily(d){
+  const m=d&&d.daily_em,e=(d&&d.em)||{};
+  if(!m)return null;
+  const px=e.em||m.price;
+  return Object.assign({},m,{price:px,sg:px/MAD_COEF,
+    center:e.anchor!=null?e.anchor:(d.session?d.session.open:null)});
+}
+function emWeekly(d){
+  const m=d&&d.weekly_em;
+  return m?Object.assign({},m,{sg:m.price/MAD_COEF}):null;
+}
+
 /* Daily and weekly in ONE box, in TRUE sigma: `price` is the raw ATM
    straddle (the mean absolute move, ~57%), so one sigma is price/MAD_COEF.
    The daily band is centred on today's OPEN, because its straddle is quoted
@@ -3212,11 +3285,7 @@ function drawEMGauge(){
   const el=$('#bgem'),sub=$('#bgesub'),say=$('#says-bge');
   if(!el)return;
   const d=DAY[SYM],p=opNow();
-  const dem0=d&&d.daily_em, wem=d&&d.weekly_em, sp=p?p.s:null;
-  /* the open the straddle was quoted at; the first bar's open if missing */
-  const opn=d&&d.em&&d.em.anchor!=null?d.em.anchor
-    :(d&&d.session?d.session.open:null);
-  const dem=dem0?Object.assign({},dem0,{center:opn}):null;
+  const dem=emDaily(d), wem=emWeekly(d), sp=p?p.s:null;
   const ok=function(e){return e&&e.center!=null&&e.price;};
   if(sp==null||(!ok(dem)&&!ok(wem)))
     return bgBlank(el,sub,say,'no expected-move band for this session');
@@ -3226,21 +3295,50 @@ function drawEMGauge(){
   [['Daily',dem,'#4ade80'],['Weekly',wem,'#e879f9']].forEach(function(B){
     const nm=B[0],em=B[1],col=B[2];
     if(!ok(em))return;
-    const ctr=em.center,sg=em.price/MAD_COEF,ndp=Math.abs(ctr)<100?2:0;
-    const sc=bgScale([ctr-2*sg,ctr+2*sg,sp],sg);
-    const z=(sp-ctr)/sg;
-    html+='<div class="bghd">'+nm.toUpperCase()+' \u00b7 \u00b1'+pyFixed(sg,2)+
-      ' at 1\u03c3'+(em.src==='est'?' \u00b7 estimated':'')+'</div>'+
-      '<div class="bgw"><div class="bgln"></div>'+
-      bgMark(sc(ctr),'#64748b','',true)+
-      bgMark(sc(ctr-2*sg),col,'',true)+bgMark(sc(ctr+2*sg),col,'',true)+
-      bgMark(sc(ctr-sg),col,fmt(ctr-sg,ndp))+
-      bgMark(sc(ctr+sg),col,fmt(ctr+sg,ndp))+
-      bgDot(sc(sp),fmt(sp,2))+'</div>';
-    const az=Math.abs(z);
-    rows+=bgRow(col,nm+' move so far',pySigned(sp-ctr,1)+' pts',
-      pySigned(z,2)+'\u03c3 \u00b7 '+
-      (az<=1?'inside 1\u03c3':az<=2?'past 1\u03c3, inside 2\u03c3':'past 2\u03c3'));
+    const ctr=em.center,sg=em.sg,ndp=Math.abs(ctr)<100?2:0;
+    /* The candle: body from the centre to price, wicks to the high and low
+       so far -- never past the slider. */
+    let hi=Math.max(sp,ctr),lo=Math.min(sp,ctr),got=false;
+    (d.bars||[]).forEach(function(b){
+      if(b.t>p.t)return;got=true;
+      if(b.h!=null)hi=Math.max(hi,b.h);
+      if(b.l!=null)lo=Math.min(lo,b.l);
+    });
+    if(nm==='Weekly'&&em.prior){hi=Math.max(hi,em.prior.hi);lo=Math.min(lo,em.prior.lo);}
+    const sc=bgScale([ctr-2*sg,ctr+2*sg,hi,lo],sg);
+    const z=(sp-ctr)/sg,az=Math.abs(z),zh=(hi-ctr)/sg,zl=(lo-ctr)/sg;
+    const cc=sp>=ctr?'#4ade80':'#f87171',X=function(v){return pyFixed(sc(v),2);};
+    const wd=function(a,b){return pyFixed(sc(b)-sc(a),2);};
+    const pt=function(v){return pyFixed(Math.abs(v),ndp?2:1);};
+    /* Is price past the move now, or was it earlier and came back? */
+    const sd=z>=0?1:-1,side=sd>0?'upper':'lower';
+    const st=az>2?['Past '+side+' 2\u03c3 by '+pt(sp-ctr-sd*2*sg)+' pts',2]
+      :az>1?['Past '+side+' 1\u03c3 by '+pt(sp-ctr-sd*sg)+' pts',1]
+      :(zh>1&&zl<-1)?['Back inside after passing both 1\u03c3 lines',1]
+      :zl<-1?['Back inside after passing lower 1\u03c3',1]
+      :zh>1?['Back inside after passing upper 1\u03c3',1]
+      :['Inside 1\u03c3 so far '+(nm==='Weekly'?'this week':'today'),0];
+    html+='<div class="bghd" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>'+
+      nm.toUpperCase()+' \u00b7 \u00b1'+pyFixed(sg,2)+' at 1\u03c3'+
+      (em.src==='est'?' \u00b7 estimated':'')+'</span>'+
+      '<span class="emst emst'+st[1]+'">'+st[0]+'</span></div>'+
+      '<div class="bgw emw">'+
+      '<div class="emz" style="left:'+X(ctr-2*sg)+'%;width:'+wd(ctr-2*sg,ctr+2*sg)+'%"></div>'+
+      '<div class="emz" style="left:'+X(ctr-sg)+'%;width:'+wd(ctr-sg,ctr+sg)+'%;background:'+col+'24"></div>'+
+      [-2,-1,1,2].map(function(k){return '<div class="emk" style="left:'+X(ctr+k*sg)+
+        '%;background:'+col+(Math.abs(k)===2?';opacity:.5':'')+'"></div>'+
+        '<div class="eml" style="left:'+X(ctr+k*sg)+'%">'+Math.abs(k)+'\u03c3<br>'+
+        fmt(ctr+k*sg,ndp)+'</div>';}).join('')+
+      '<div class="emwk" style="left:'+X(lo)+'%;width:'+wd(lo,hi)+'%;background:'+cc+'"></div>'+
+      '<div class="emcp" style="left:'+X(lo)+'%;background:'+cc+'"></div>'+
+      '<div class="emcp" style="left:'+X(hi)+'%;background:'+cc+'"></div>'+
+      '<div class="embd" style="left:'+X(Math.min(sp,ctr))+'%;width:'+
+        wd(Math.min(sp,ctr),Math.max(sp,ctr))+'%;background:'+cc+'"></div>'+
+      '<div class="bgsp" style="left:'+X(sp)+'%">'+fmt(sp,2)+'</div></div>'+
+      '<div class="emoh">'+(nm==='Weekly'?'Fri close ':'Open ')+fmt(ctr,2)+
+        (got?' \u00b7 High '+fmt(hi,2)+' \u00b7 Low '+fmt(lo,2):'')+
+        ' \u00b7 Move '+pySigned(sp-ctr,1)+' pts ('+pySigned(z,2)+'\u03c3)</div>';
+    if(nm==='Daily')rows=emOdds(d,p.t,z,ctr,sg,ndp);
     if(best==null||az>best.az)best={nm:nm,az:az,z:z};
   });
   el.innerHTML=html+rows;
@@ -3248,8 +3346,9 @@ function drawEMGauge(){
   const bits=[];
   if(best)bits.push('The '+best.nm.toLowerCase()+' band is the stretched one at '+
     pySigned(best.z,2)+' sigma.');
-  bits.push('The tall bars are 1 sigma (about 68% of closes, in theory) and '+
-    'the small bars are 2 sigma (about 95%). The daily band is centred on '+
+  bits.push('The coloured zone is 1 sigma (about 68% of closes, in theory) and '+
+    'the grey zone is 2 sigma (about 95%). The candle body runs from the '+
+    'centre to price, and the wicks are the high and low so far. The daily band is centred on '+
     'today\u2019s open, the weekly on the prior Friday\u2019s close. '+
     'A weekly reading far outside 2 sigma means the week has travelled, not '+
     'that the number is wrong.');
@@ -3257,6 +3356,9 @@ function drawEMGauge(){
     'match the smaller daily figure in the straddle table below \u2014 that '+
     'one is what the contract still has left to move from here, and it decays '+
     'through the day.');
+  if(SYM==='SPX')bits.push('The odds are what happened on past days, not a '+
+    'signal: after a first touch of 1 sigma, price closed back inside about '+
+    'half the time, so there is no tested edge in fading it.');
   if(same)bits.push('Today the nearest expiry IS the weekly, so both bands '+
     'are priced off the same contract and differ only in where they are '+
     'anchored.');
