@@ -1146,7 +1146,7 @@ td{padding:2.5px 0;text-align:right;border-top:1px solid #161c27;
     <div class="callater" id="callater"></div>
     <div class="callater" id="calnote" style="color:#fbbf24"></div>
   </div>
-  <div class="card" style="display:none"><h2>AI reads on past reports <span class="sub" id="rptscore"></span></h2>
+  <div class="card" style="margin-top:12px"><h2>AI reads on past reports <span class="sub" id="rptscore"></span></h2>
     <div class="callater" style="margin-bottom:8px">Information only, no bot uses it. Each call is graded after the close on SPY's move
       from the minute the call was written (or the open). Flat = within 0.15% for afternoon reports, 0.25% for morning ones.</div>
     <div id="rptlist"></div>
@@ -1795,7 +1795,11 @@ function drawMain(){
       name:'put VWAS',hoverinfo:'name+y'});
   }
 
-  /* RIP = both VWAS rising, FLUSH = both falling, over a ~20-min look-back.
+  /* RIP = both VWAS rising, FLUSH = both falling, against the newest cycle at
+     least 20 real minutes back -- the same rule as paper_trade_flush.py. This
+     was a fixed 6 rows until 2026-12-29: ~21 min when the timeline kept every
+     third cycle, but only ~7 once it kept them all, so the chart and the bot
+     disagreed. Rows without `sec` fall back to whole minutes.
      Only the moment it FLIPS is marked, otherwise a trending day is all
      arrows.
 
@@ -1806,10 +1810,15 @@ function drawMain(){
      another layer was off. The markers are a fact about the data, not about
      whether two dotted lines happen to be drawn. */
   const rip=[], flush=[];
-  const LB=6;
+  const LBMIN=20;
+  const minOf=r=>(+r.t.slice(0,2))*60+(+r.t.slice(3,5))+(r.sec||0)/60;
   let last='';
-  for(let i=LB;i<sl.length;i++){
-    const a=sl[i-LB], b=sl[i];
+  for(let i=1;i<sl.length;i++){
+    const b=sl[i], mb=minOf(b);
+    let j=i;
+    while(j>=0&&mb-minOf(sl[j])<LBMIN)j--;
+    if(j<0)continue;
+    const a=sl[j];
     if(a.cv==null||a.pv==null||b.cv==null||b.pv==null)continue;
     const dc=b.cv-a.cv, dp2=b.pv-a.pv;
     const st=(dc>0&&dp2>0)?'RIP':(dc<0&&dp2<0)?'FLUSH':'';
@@ -3192,16 +3201,22 @@ function drawWallGauge(){
   if(say)say.textContent=bits.join(' ');
 }
 
-/* Daily and weekly in ONE box. Both bands are centred on a CLOSE, not on
-   the open -- the daily on yesterday's, the weekly on the prior Friday's --
-   because that is what the straddle quotes a move away from. So a weekly
-   reading can be far outside 2 sigma late in a trending week and be
-   perfectly correct; it is measuring from Friday, not from this morning. */
+/* Daily and weekly in ONE box, in TRUE sigma: `price` is the raw ATM
+   straddle (the mean absolute move, ~57%), so one sigma is price/MAD_COEF.
+   The daily band is centred on today's OPEN, because its straddle is quoted
+   at the open, after any overnight gap; centring it on yesterday's close
+   charged the gap to a band that never priced it. The weekly stays on the
+   prior Friday's close, so it can be far outside 2 sigma late in a trending
+   week and still be correct. (Changed 2026-12-29.) */
 function drawEMGauge(){
   const el=$('#bgem'),sub=$('#bgesub'),say=$('#says-bge');
   if(!el)return;
   const d=DAY[SYM],p=opNow();
-  const dem=d&&d.daily_em, wem=d&&d.weekly_em, sp=p?p.s:null;
+  const dem0=d&&d.daily_em, wem=d&&d.weekly_em, sp=p?p.s:null;
+  /* the open the straddle was quoted at; the first bar's open if missing */
+  const opn=d&&d.em&&d.em.anchor!=null?d.em.anchor
+    :(d&&d.session?d.session.open:null);
+  const dem=dem0?Object.assign({},dem0,{center:opn}):null;
   const ok=function(e){return e&&e.center!=null&&e.price;};
   if(sp==null||(!ok(dem)&&!ok(wem)))
     return bgBlank(el,sub,say,'no expected-move band for this session');
@@ -3211,7 +3226,7 @@ function drawEMGauge(){
   [['Daily',dem,'#4ade80'],['Weekly',wem,'#e879f9']].forEach(function(B){
     const nm=B[0],em=B[1],col=B[2];
     if(!ok(em))return;
-    const ctr=em.center,sg=em.price,ndp=Math.abs(ctr)<100?2:0;
+    const ctr=em.center,sg=em.price/MAD_COEF,ndp=Math.abs(ctr)<100?2:0;
     const sc=bgScale([ctr-2*sg,ctr+2*sg,sp],sg);
     const z=(sp-ctr)/sg;
     html+='<div class="bghd">'+nm.toUpperCase()+' \u00b7 \u00b1'+pyFixed(sg,2)+
@@ -3233,8 +3248,9 @@ function drawEMGauge(){
   const bits=[];
   if(best)bits.push('The '+best.nm.toLowerCase()+' band is the stretched one at '+
     pySigned(best.z,2)+' sigma.');
-  bits.push('Each band is centred on a CLOSE, not on this morning\u2019s open: '+
-    'the daily on yesterday\u2019s, the weekly on the prior Friday\u2019s. '+
+  bits.push('The tall bars are 1 sigma (about 68% of closes, in theory) and '+
+    'the small bars are 2 sigma (about 95%). The daily band is centred on '+
+    'today\u2019s open, the weekly on the prior Friday\u2019s close. '+
     'A weekly reading far outside 2 sigma means the week has travelled, not '+
     'that the number is wrong.');
   bits.push('This is the band for the WHOLE session, which is why it does not '+
@@ -6179,6 +6195,10 @@ function applyLive(delta){
   if(delta.whales&&delta.whales.prints){WW=delta.whales;drawWW();}
   /* "What to wait for" arrives the same way, for the same reason. */
   if(delta.signals&&delta.signals.signals){SIG=delta.signals;drawWait();}
+  /* The calendar and the AI reads too. Each in its own try, so neither can
+     stop the prices below from updating. */
+  try{if(delta.calendar&&delta.calendar.events){CAL=delta.calendar;drawCal();}}catch(e){}
+  try{if(delta.reports&&delta.reports.reports){RPT=delta.reports;drawRpt();}}catch(e){}
   /* Headlines REPLACE rather than merge -- see desk_export.live(). Done
      before the early returns below so a delta for another session still
      refreshes the news, which is not session-scoped.
@@ -7180,7 +7200,7 @@ function drawWait(){
    needs net DEX rebuilt per cycle from the chain and that is far too slow
    to do in the page. Missing file is normal on the viewer: say so rather
    than leaving an empty box. */
-var TMSC=null;
+var TMSC={"symbol":"SPX","sessions":74,"from":"2026-09-07","to":"2026-12-22","cycles":21454,"window_min":30,"horizon_min":30,"edge":0.67,"recent_sessions":20,"rows":[{"reading":"Bull / bull lean - SPX 30 min later","n":10236,"right":47.2,"chance":48.0,"edge":-0.8,"avg_pts":-1.29,"eff_n":787.4,"z":-0.42,"real":false},{"reading":"Bear / bear lean - SPX 30 min later","n":10923,"right":47.3,"chance":49.3,"edge":-1.9,"avg_pts":0.71,"eff_n":840.2,"z":-1.13,"real":false},{"reading":"Every bull or bear call - SPX 30 min later","n":11381,"right":48.9,"chance":48.6,"edge":0.3,"avg_pts":0.04,"eff_n":875.5,"z":0.16,"real":false},{"reading":"Bull only - SPX 30 min later","n":5580,"right":47.8,"chance":48.0,"edge":-0.2,"avg_pts":-1.18,"eff_n":429.2,"z":-0.1,"real":false},{"reading":"Bear only - SPX 30 min later","n":5801,"right":50.0,"chance":49.3,"edge":0.7,"avg_pts":1.21,"eff_n":446.2,"z":0.32,"real":false},{"reading":"08:45 call - to the close","n":39,"right":56.4,"chance":49.6,"edge":6.8,"avg_pts":4.94,"eff_n":3.0,"z":0.23,"real":false},{"reading":"Bull / bull lean - SPX 30 min later - last 20 sessions","n":2706,"right":48.8,"chance":47.5,"edge":1.2,"avg_pts":-0.49,"eff_n":208.2,"z":0.36,"real":false},{"reading":"Bear / bear lean - SPX 30 min later - last 20 sessions","n":2814,"right":43.0,"chance":45.2,"edge":-2.2,"avg_pts":-0.87,"eff_n":216.5,"z":-0.65,"real":false},{"reading":"Every bull or bear call - SPX 30 min later - last 20 sessions","n":2923,"right":50.2,"chance":46.4,"edge":3.8,"avg_pts":-0.59,"eff_n":224.8,"z":1.14,"real":false},{"reading":"Bull only - SPX 30 min later - last 20 sessions","n":1493,"right":50.6,"chance":47.5,"edge":3.1,"avg_pts":-0.7,"eff_n":114.8,"z":0.66,"real":false},{"reading":"Bear only - SPX 30 min later - last 20 sessions","n":1430,"right":49.7,"chance":45.2,"edge":4.5,"avg_pts":-0.47,"eff_n":110.0,"z":0.95,"real":false},{"reading":"08:45 call - to the close - last 20 sessions","n":12,"right":41.7,"chance":47.5,"edge":-5.8,"avg_pts":-24.86,"eff_n":1.0,"z":-0.12,"real":false}]};
 function drawTMSC(){
   const el=$('#tmscore_card');
   if(!el)return;
@@ -7229,7 +7249,7 @@ function drawTMSC(){
 function loadTMSC(){
   return fetch('../data/tmat_scorecard.json',{cache:'no-store'})
     .then(function(r){ return r.ok?r.json():null; })
-    .then(function(j){ TMSC=j; drawTMSC(); })
+    .then(function(j){ if(j)TMSC=j; drawTMSC(); })
     .catch(function(){ drawTMSC(); });
 }
 
